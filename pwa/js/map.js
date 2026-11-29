@@ -94,6 +94,7 @@
       else if (ch === T.ICE) col = '#aef5ff';
       else if (ch === T.PORTAL_A || ch === T.PORTAL_B) col = '#ba88ff';
       else if (ch === T.COIN) col = '#ffd23f';
+      else if (ch === T.WORLD_HAZARD || ch === T.WORLD_TRAP) col = root.WorldHazards[wd.id].color;
       else if (ch === T.SPIKE || ch === T.TRAP) col = ch === T.TRAP ? '#ffb0b0' : '#ffffff';
       else if (ch === T.SPAWN) col = '#ffd23f';
       else if (ch === T.EXIT) col = L.boss ? '#ff3b3b' : '#fff6c2';
@@ -255,6 +256,8 @@
   // ícones de perigo em pixel art
   G.drawHazardIcon = function (type, x, y, s) {
     const ctx = this.ctx;
+    const hazard = root.WorldHazards[type];
+    if (hazard) { this.drawWorldHazard(x, y, s, hazard, null, 0); return; }
     switch (type) {
       case 'spike': ctx.fillStyle = '#e8e8f0'; ctx.beginPath(); ctx.moveTo(x, y + s); ctx.lineTo(x + s / 2, y); ctx.lineTo(x + s, y + s); ctx.closePath(); ctx.fill(); break;
       case 'trap': ctx.fillStyle = '#9a9aa8'; ctx.fillRect(x, y + s * 0.6, s, s * 0.4); ctx.fillStyle = '#ffb0b0'; ctx.beginPath(); ctx.moveTo(x + s * 0.1, y + s * 0.6); ctx.lineTo(x + s * 0.3, y + s * 0.1); ctx.lineTo(x + s * 0.5, y + s * 0.6); ctx.lineTo(x + s * 0.7, y + s * 0.1); ctx.lineTo(x + s * 0.9, y + s * 0.6); ctx.closePath(); ctx.fill(); break;
@@ -300,6 +303,8 @@
     const txt = L.rows.join('');
     const hz = [];
     const cnt = (re) => (txt.match(re) || []).length;
+    const themed = cnt(/[HJ]/g);
+    if (themed) hz.push([wd.id, themed]);
     if (cnt(/x/g)) hz.push(['spike', cnt(/x/g)]); if (cnt(/t/g)) hz.push(['trap', cnt(/t/g)]); if (cnt(/[bv]/g)) hz.push(['bat', cnt(/[bv]/g)]); if (cnt(/[dulr]/g)) hz.push(['arrow', cnt(/[dulr]/g)]);
     if (L.fluid) hz.push([L.fluid.type, 0]); if (L.boss) hz.push(['boss', L.boss.hp]);
     const is = u * 5;

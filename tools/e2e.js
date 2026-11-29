@@ -218,7 +218,7 @@ const { spawn } = require('child_process');
   const trap = await page.evaluate(async () => {
     const idx = LEVELS.findIndex((L) => L.rows.join('').includes('t'));
     game.startLevel(idx); game.started = true;
-    const tr = game.traps[0]; const p = game.player;
+    const tr = game.traps.find(q => !q.world); const p = game.player;
     p.cx = tr.x; p.cy = tr.y; p.x = tr.x + 0.5; p.y = tr.y + 0.5; p.moving = false;
     game.trapClock = 0.2 - tr.phase; // recolhido
     await new Promise((r) => setTimeout(r, 120));
@@ -228,6 +228,37 @@ const { spawn } = require('child_process');
     return { idx, traps: game.traps.length, safe, after: game.state, cause: game.deathCause };
   });
   console.log('espinhos retráteis:', JSON.stringify(trap));
+
+  const worldObstacles = await page.evaluate(() => {
+    const originalKids = game.save.kids, originalMask = game.save.mask;
+    game.save.kids = false; game.save.mask = 'classica';
+    try {
+      return WORLDS.map((world, w) => {
+        const inWorld = LEVELS.filter(level => level.world === w);
+        const level = inWorld.find(l => l.rows.join('').includes('H') && l.rows.join('').includes('J'));
+        game.startLevel(level.n - 1); game.skipBossIntro();
+        const tile = Maze.find(level.rows, Maze.T.WORLD_HAZARD), tr = game.traps.find(q => q.world);
+        const p = game.player, rest = WorldHazards[world.id].rest;
+        p.invul = 0; p.shield = 1;
+        game.enterCell(...tile);
+        const shield = game.state === 'play' && p.shield === 0 && p.invul > 0;
+        p.invul = 0;
+        game.trapClock = rest + 0.2 - tr.phase;
+        game.enterCell(tr.x, tr.y);
+        const warning = game.state === 'play' && game.trapState(tr).warn;
+        game.trapClock = rest + 0.6 - tr.phase;
+        game.save.mask = 'sombra'; game.enterCell(tr.x, tr.y);
+        const immune = game.state === 'play' && game.trapState(tr).deadly;
+        game.save.mask = 'classica'; game.enterCell(tr.x, tr.y);
+        const named = game.state === 'dead' && game.deathCause === world.id;
+        const classic = inWorld.some(l => l.rows.join('').includes('x'));
+        return shield && warning && immune && named && classic;
+      });
+    } finally {
+      game.save.kids = originalKids; game.save.mask = originalMask;
+    }
+  });
+  assert.deepEqual(worldObstacles, Array(9).fill(true));
 
   // itens: escudo manual, viciado em moedas, multiplicador, máscara com imunidade
   const itens = await page.evaluate(async () => {

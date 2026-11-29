@@ -15,6 +15,7 @@
   const T = {
     WALL: '#', EMPTY: ' ', DOT: '.', COIN: '*', SPIKE: 'x', SPAWN: 'S', EXIT: 'E',
     BAT_H: 'b', BAT_V: 'v', SHIELD: 'm', FREEZE: 'f', MAGNET: 'g', ADDICT: 'c', BOOST: 's', TRAP: 't',
+    WORLD_HAZARD: 'H', WORLD_TRAP: 'J',
     ICE: 'I', PORTAL_A: 'A', PORTAL_B: 'B',
     SHOOT_D: 'd', SHOOT_U: 'u', SHOOT_L: 'l', SHOOT_R: 'r',
   };
@@ -22,7 +23,16 @@
   const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
   function isSolid(c) { return c === undefined || c === T.WALL || c in SHOOTERS; }
-  function isDeadly(c) { return c === T.SPIKE; }
+  function isDeadly(c) { return c === T.SPIKE || c === T.WORLD_HAZARD; }
+
+  // Mantém a posição e a função de cada perigo. Alterna também os mapas com um único espinho.
+  function themeHazards(rows, seed) {
+    let fixed = seed, timed = seed;
+    return rows.map(row => row.replace(/[xt]/g, cell => {
+      if (cell === T.SPIKE) return fixed++ % 2 === 0 ? T.WORLD_HAZARD : cell;
+      return timed++ % 2 === 0 ? T.WORLD_TRAP : cell;
+    }));
+  }
 
   // Gerador de números pseudo-aleatórios determinístico (mulberry32)
   function rng(seed) {
@@ -176,8 +186,8 @@
     if (shortRays.length) return { ok: false, reason: 'atirador apontando para parede', shortRays, ...res };
     // nenhum espinho "preso no nada"
     for (let y = 1; y < rows.length - 1; y++) for (let x = 1; x < rows[y].length - 1; x++) {
-      if (rows[y][x] !== T.SPIKE) continue;
-      const open = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => rows[y + dy] && !isSolid(rows[y + dy][x + dx]) && rows[y + dy][x + dx] !== T.SPIKE && res.touched.has(key(x + dx, y + dy)));
+      if (!isDeadly(rows[y][x])) continue;
+      const open = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => rows[y + dy] && !isSolid(rows[y + dy][x + dx]) && !isDeadly(rows[y + dy][x + dx]) && res.touched.has(key(x + dx, y + dy)));
       if (!open) return { ok: false, reason: 'espinho preso no nada', at: [x, y], ...res };
     }
     return { ok: true, ...res };
@@ -631,5 +641,5 @@
     return true;
   }
 
-  return { T, SHOOTERS, DIRS, isSolid, isDeadly, rng, portalExit, slide, solve, validate, mandatoryStops, generate, generateChunk, generateArena, arenaConnected, shooterRays, lavaFeasible, guardianFair, find, key, toGrid, toRows };
+  return { T, SHOOTERS, DIRS, isSolid, isDeadly, themeHazards, rng, portalExit, slide, solve, validate, mandatoryStops, generate, generateChunk, generateArena, arenaConnected, shooterRays, lavaFeasible, guardianFair, find, key, toGrid, toRows };
 });

@@ -312,7 +312,7 @@
         // a antiga linha de saída vira abertura; a nova saída fica no topo do bloco
         const exitRow = this.grid.rows.get(this.grid.minY);
         exitRow[this.arcadeExitX] = T.EMPTY;
-        const rows = chunk.rows.slice();
+        const rows = M.themeHazards(chunk.rows, this.arcadeChunks);
         this.grid.prepend(rows);
         this.themes.push({ minY: this.grid.minY, maxY: this.grid.minY + rows.length - 1, world: worldIdx });
         this.spawnEntities(this.grid.minY, this.grid.minY + rows.length - 1);
@@ -330,6 +330,7 @@
       if (this.grid.maxY > cut) {
         this.grid.dropBelow(cut);
         this.bats = this.bats.filter((b) => b.y < cut);
+        this.traps = this.traps.filter(tr => tr.y < cut);
       }
     }
 
@@ -372,8 +373,9 @@
         if (c === T.BAT_H || c === T.BAT_V) {
           this.bats.push({ x: x + 0.5, y: y + 0.5, dx: c === T.BAT_H ? 1 : 0, dy: c === T.BAT_V ? 1 : 0, phase: Math.random() * 6 });
           this.grid.set(x, y, T.EMPTY);
-        } else if (c === T.TRAP) {
-          this.traps.push({ x, y, phase: (y % 3) * 0.8 }); // faixas sincronizadas por linha
+        } else if (c === T.TRAP || c === T.WORLD_TRAP) {
+          const world = c === T.WORLD_TRAP ? this.worldAtRow(y).id : null;
+          this.traps.push({ x, y, world, phase: ((y % 3 + 3) % 3) * 0.8 }); // faixas sincronizadas por linha
         } else if (c in M.SHOOTERS) {
           this.shooters.push({ x, y, dx: M.SHOOTERS[c][0], dy: M.SHOOTERS[c][1], timer: 0.8 + Math.random() * SHOT_PERIOD });
         } else if (c === T.DOT || c === T.ICE) this.dotsLeft++;
@@ -415,11 +417,14 @@
     }
     // estado de um espinho retrátil no instante atual
     trapState(tr) {
-      const PERIOD = 2.4, ph = (this.trapClock + tr.phase) % PERIOD;
-      if (ph < 1.3) return { ext: 0, warn: false, deadly: false };
-      if (ph < 1.6) return { ext: 0.18, warn: true, deadly: false };
-      if (ph < 2.3) return { ext: 1, warn: false, deadly: true };
-      return { ext: 1 - (ph - 2.3) / 0.1, warn: false, deadly: false };
+      const rest = tr.world ? root.WorldHazards[tr.world].rest : 1.3;
+      const warning = tr.world ? 0.5 : 0.3;
+      const active = rest + warning, retract = active + 0.7, period = retract + 0.1;
+      const phase = (this.trapClock + tr.phase) % period;
+      if (phase < rest) return { ext: 0, warn: false, deadly: false };
+      if (phase < active) return { ext: 0.18, warn: true, deadly: false };
+      if (phase < retract) return { ext: 1, warn: false, deadly: true };
+      return { ext: 1 - (phase - retract) / 0.1, warn: false, deadly: false };
     }
     // sólido para o deslize: paredes/atiradores e a porta da saída trancada pelo chefe
     blocked(x, y) {
@@ -705,7 +710,7 @@
         b.phase += dt * 10;
         const nx = b.x + b.dx * speed * dt, ny = b.y + b.dy * speed * dt;
         const ahead = this.grid.get(Math.floor(nx + b.dx * 0.45), Math.floor(ny + b.dy * 0.45));
-        if (M.isSolid(ahead) || ahead === T.ICE || ahead === T.SPIKE) { b.dx = -b.dx; b.dy = -b.dy; }
+        if (M.isSolid(ahead) || ahead === T.ICE || M.isDeadly(ahead)) { b.dx = -b.dx; b.dy = -b.dy; }
         else { b.x = nx; b.y = ny; }
         if (!b.element && !p.dead && this.started && !this.immune('bat') && Math.abs(b.x - p.x) < 0.7 && Math.abs(b.y - p.y) < 0.7) {
           this.lastAnimalName = b.species.name;
@@ -742,7 +747,7 @@
       // espinhos retráteis: ciclo recolhido -> aviso -> estendido (mortal) -> recolhe
       if (p.freeze <= 0) this.trapClock += dt;
       for (const tr of this.traps) {
-        if (!p.dead && p.invul <= 0 && !this.immune('trap') && p.cx === tr.x && p.cy === tr.y && this.trapState(tr).deadly) { this.die('espinho'); return; }
+        if (!p.dead && p.invul <= 0 && !this.immune('trap') && p.cx === tr.x && p.cy === tr.y && this.trapState(tr).deadly) { this.die(tr.world || 'espinho'); return; }
       }
 
       if (this.boss) this.updateBoss(dt);
@@ -811,8 +816,11 @@
 
     enterCell(x, y) {
       const c = this.grid.get(x, y);
-      if (c === T.SPIKE) { if (this.player.invul > 0) return; this.die('espinho'); return; }
-      if (c === T.TRAP) { const tr = this.traps.find((q) => q.x === x && q.y === y); if (tr && this.trapState(tr).deadly && this.player.invul <= 0 && !this.immune('trap')) { this.die('espinho'); return; } }
+      if (M.isDeadly(c)) { if (this.player.invul > 0) return; this.die(c === T.WORLD_HAZARD ? this.worldAtRow(y).id : 'espinho'); return; }
+      if (c === T.TRAP || c === T.WORLD_TRAP) {
+        const tr = this.traps.find(q => q.x === x && q.y === y);
+        if (tr && this.trapState(tr).deadly && this.player.invul <= 0 && !this.immune('trap')) { this.die(tr.world || 'espinho'); return; }
+      }
       if (this.bossHazardAt && this.player.invul <= 0 && this.bossHazardAt(x, y)) { this.die('chefao'); return; }
       if (c === T.EXIT) { if (this.mode === 'stage') this.winLevel(); return; }
       if (c === T.PORTAL_A || c === T.PORTAL_B) {
@@ -1080,7 +1088,12 @@
         }
         else if (c === T.COIN) { if (this.isGuardianLevel && this.isGuardianLevel()) this.drawFlower(px, py, pulse); else this.drawCoin(px, py, pulse); }
         else if (c === T.SPIKE) this.drawSpike(px, py, x, y, 1, false);
-        else if (c === T.TRAP) { const tr = this.traps.find((q) => q.x === x && q.y === y); const st = tr ? this.trapState(tr) : { ext: 0 }; this.drawSpike(px, py, x, y, st.ext, st.warn, true); }
+        else if (c === T.WORLD_HAZARD) this.drawWorldHazard(px, py, s, root.WorldHazards[this.worldAtRow(y).id], null, this.trapClock);
+        else if (c === T.TRAP || c === T.WORLD_TRAP) {
+          const tr = this.traps.find(q => q.x === x && q.y === y), st = this.trapState(tr);
+          if (tr.world) this.drawWorldHazard(px, py, s, root.WorldHazards[tr.world], st, this.trapClock + tr.phase);
+          else this.drawSpike(px, py, x, y, st.ext, st.warn, true);
+        }
         else if (c === T.EXIT) this.drawExit(px, py, pulse, this.bossAlive() || (this.guardianLocked && this.guardianLocked()));
         else if (c === T.SHIELD) this.drawPowerup(px, py, this.shieldTheme().color, 'S', pulse);
         else if (c === T.FREEZE) this.drawPowerup(px, py, '#ffffff', '*', pulse);
@@ -1487,7 +1500,7 @@
       const causes = kids
         ? { espinho: 'CUIDADO COM OS ESPINHOS', morcego: 'CUIDADO! ' + this.lastAnimalName, flecha: 'A FLECHA ENCOSTOU EM VOCE', lava: 'A LAVA CHEGOU PERTO', agua: 'A AGUA SUBIU', barreira: 'A BARREIRA TE ALCANCOU', chefao: 'O CHEFAO TE PEGOU! PEGUE A LUZ AZUL PRIMEIRO' }
         : { espinho: 'ESPINHOS!', morcego: 'CONTATO: ' + this.lastAnimalName, flecha: 'A FLECHA TE PEGOU', lava: 'A LAVA TE ALCANCOU', agua: 'VOCE SE AFOGOU', barreira: 'A BARREIRA TE PEGOU', chefao: 'O CHEFAO TE PEGOU' };
-      F.text(this.ctx, causes[this.deathCause] || '', cx, cy - u * 2, u, '#ffffff', 'center');
+      F.text(this.ctx, causes[this.deathCause] || root.WorldHazards[this.deathCause]?.name || '', cx, cy - u * 2, u, '#ffffff', 'center');
       if (kids) F.text(this.ctx, (this.deathMsg || '').toUpperCase().replace(/[.!]/g, ''), cx, cy + u * 6, Math.max(1, u - 1), '#8cf5ff', 'center');
       const w = Math.min(this.W * 0.86, 360), bh = u * 7 + 44;
       this.drawBigButton('JOGAR DE NOVO', '\u25B6', cx, cy + u * 18 + bh / 2, w, () => this.restart(), '#2e9e4f', 'd0');
@@ -1527,7 +1540,7 @@
       if (this.t - this.deadAt < 0.4) return;
       const u = this.ui, cx = this.W / 2, cy = this.H / 2;
       F.text(this.ctx, 'FIM DE JOGO', cx, cy - u * 36, u * 2, '#ff3b3b', 'center', { shadow: '#400' });
-      const causa = { espinho: 'ESPINHOS', morcego: this.lastAnimalName, flecha: 'FLECHA', barreira: 'A BARREIRA TE PEGOU' }[this.deathCause] || '';
+      const causa = { espinho: 'ESPINHOS', morcego: this.lastAnimalName, flecha: 'FLECHA', barreira: 'A BARREIRA TE PEGOU' }[this.deathCause] || root.WorldHazards[this.deathCause]?.name || '';
       F.text(this.ctx, causa, cx, cy - u * 24, Math.max(1, u - 1), this.world.accent, 'center');
       F.text(this.ctx, 'ALTURA ' + Math.floor(this.height) + 'M', cx, cy - u * 14, u, '#ffffff', 'center');
       F.text(this.ctx, 'PONTOS ' + this.arcadeScore(), cx, cy - u * 4, u, '#ffffff', 'center');

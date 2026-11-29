@@ -181,6 +181,8 @@ for (const [n, entries] of elements) {
   level.par = result.moves;
 }
 
+for (const level of levels) level.rows = Maze.themeHazards(level.rows, level.n);
+
 const out = `// ARQUIVO GERADO por tools/build-levels.js — não edite à mão.\n` +
   `// ${levels.length} fases em ${WORLDS.length} mundos. Todas validadas pelo solver (saída e coletáveis alcançáveis).\n` +
   `(function (root) {\n  root.WORLDS = ${JSON.stringify(WORLDS, null, 1)};\n  root.LEVELS = ${JSON.stringify(levels)};\n})(typeof self !== 'undefined' ? self : this);\n`;
