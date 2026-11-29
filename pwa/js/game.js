@@ -385,16 +385,7 @@
     pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
     // Voz em português (Web Speech API, usa as vozes do próprio aparelho)
     speak(text) {
-      if (!this.kids() || !this.save.voice || !root.speechSynthesis) return;
-      try {
-        root.speechSynthesis.cancel();
-        const u = new SpeechSynthesisUtterance(text);
-        u.lang = 'pt-BR'; u.rate = 0.95; u.pitch = 1.15;
-        const voices = root.speechSynthesis.getVoices();
-        const v = voices.find((vv) => /pt[-_]BR/i.test(vv.lang)) || voices.find((vv) => /^pt/i.test(vv.lang));
-        if (v) u.voice = v;
-        root.speechSynthesis.speak(u);
-      } catch (e) { /* sem voz disponível */ }
+      if (this.kids()) this.narrate(text);
     }
     viewRows() { return this.H / this.tile; }
 
@@ -921,13 +912,12 @@
       this.newWorld = wasUnlocked !== this.save.unlocked && root.LEVELS[idx + 1] && root.LEVELS[idx + 1].world !== root.LEVELS[idx].world;
       Save.write();
       this.state = 'win'; this.buttons = []; this.winAt = this.t;
-      if (!supreme && this.wbMaybeWarn) setTimeout(() => this.wbMaybeWarn(), 900);
       this.winTitle = this.level.guardian ? 'VOCE MERECEU PASSAR!' : this.kids() ? this.pick(['MUITO BEM!', 'INCRIVEL!', 'VOCE CONSEGUIU!', 'UAU!']) : 'COMPLETA!';
       if (this.level.guardian && this.guardianWinLine) this.guardianWinLine();
       this.confetti = (this.kids() || this.level.boss) ? (this.level.boss && this.level.boss.master ? 3 : 1) : 0;
-      if (supreme) { this.startEnding(); return; }
-      else if (this.level.boss && this.level.boss.master && this.kids()) this.speak('Muito bem! Agora a Máscara Mestre vai ficar mais forte. Vamos para o próximo nível!');
-      if (this.kids()) this.speak(this.pick(ELOGIOS) + (stars === 3 ? ' Três estrelas!' : stars === 0 ? ' Tente pegar as estrelas douradas!' : ''));
+      if (!supreme && this.level.boss && this.level.boss.master && this.kids()) this.speak('Muito bem! Agora a Máscara Mestre vai ficar mais forte. Vamos para o próximo nível!');
+      if (!supreme && this.kids() && !this.level.guardian && !this.level.boss?.master) this.speak(this.pick(ELOGIOS) + (stars === 3 ? ' Três estrelas!' : stars === 0 ? ' Tente pegar as estrelas douradas!' : ''));
+      this.startEnding();
     }
     restart() { if (this.wbCheckpoint && this.wbCheckpoint()) return; if (this.mode === 'arcade') this.startArcade(); else this.startLevel(this.levelIndex); }
     nextLevel() {
@@ -1795,7 +1785,7 @@
       const top = 16 + u * 18, step = Math.min(u * 7 + 26, (this.H - 16 - u * 18 - u * 7 - 100) / 9);
       const opts = [
         ['MODO LUDICO', 'kids', null],
-        ['VOZ (PT-BR)', 'voice', () => { if (this.save.voice) this.speak('Oi! Vamos jogar?'); }],
+        [this.voiceName ? 'VOZ (' + this.voiceName.toUpperCase() + ')' : 'VOZ (PT-BR)', 'voice', () => { if (this.save.voice) this.narrate('Olá! Vamos explorar a tumba?'); else this.stopNarration(); }],
         ['SETA DE DICA', 'hints', null],
         ['♪ MUSICA', 'music', () => this.audio.setMusic(this.save.music)],
         ['SONS', 'sfx', () => this.audio.setSfx(this.save.sfx)],

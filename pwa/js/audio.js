@@ -212,20 +212,52 @@
       this.music = { track, step, melody, bassPat, progression, rootN, arp, pos: 0, nextTime: this.ctx.currentTime + 0.1, timer: null };
       this.music.timer = setInterval(() => this.schedule(), 40);
     }
-    async startEndingMusic(position) {
+    // A chamada de três notas reaparece com outra harmonia em cada mundo.
+    chapterMusic(world) {
+      if (this.chapterTrack?.world === world) return this.chapterTrack.buffer;
+      const rate = 22050;
+      const offline = new OfflineAudioContext(1, rate * 10, rate);
+      const base = [60, 62, 65, 57, 58, 64, 55, 59, 62][world];
+      function note(pitch, at, length, gain, type) {
+        const osc = offline.createOscillator(), envelope = offline.createGain();
+        osc.type = type; osc.frequency.value = NOTE(pitch);
+        envelope.gain.setValueAtTime(0.0001, at);
+        envelope.gain.exponentialRampToValueAtTime(gain, at + 0.045);
+        envelope.gain.exponentialRampToValueAtTime(0.0001, at + length);
+        osc.connect(envelope).connect(offline.destination);
+        osc.start(at); osc.stop(at + length);
+      }
+      const third = [1, 3, 6, 7].includes(world) ? 3 : 4;
+      for (const [bar, chord] of [0, 5, 7, 0].entries()) {
+        const at = bar * 2.5;
+        note(base - 12 + chord, at, 2.35, 0.23, 'sine');
+        for (const [i, interval] of [0, third, 7].entries()) {
+          note(base + chord + interval, at + i * 0.38, 1.25, 0.085, 'triangle');
+        }
+      }
+      for (const [i, interval] of [0, third, 7].entries()) {
+        note(base + 12 + interval, 0.25 + 0.52 * i, 1.3, 0.2, 'sine');
+        note(base + 12 + interval, 5.25 + 0.52 * i, 1.6, 0.16, 'triangle');
+      }
+      note(base + 12, 8.1, 1.85, 0.18, 'sine');
+      const buffer = offline.startRendering();
+      this.chapterTrack = { world, buffer };
+      return buffer;
+    }
+    async startEndingMusic(position, chapterWorld = null) {
       if (!this.ready() || !this.musicOn || this.endingPlayback) return;
       this.stopMusic();
       const playback = {};
       this.endingPlayback = playback;
       try {
-        if (!this.endingBuffer) {
+        if (chapterWorld === null && !this.endingBuffer) {
           this.endingBuffer = fetch('assets/transformansion-ending.mp3')
             .then(response => {
               if (!response.ok) throw new Error('Trilha indisponível');
               return response.arrayBuffer();
             }).then(bytes => this.ctx.decodeAudioData(bytes));
         }
-        const buffer = await this.endingBuffer;
+        const buffer = await (chapterWorld === null ? this.endingBuffer : this.chapterMusic(chapterWorld));
         if (this.endingPlayback !== playback) return;
         const offset = position();
         if (offset >= buffer.duration) return;
@@ -235,7 +267,8 @@
         playback.source = source;
         source.start(0, offset);
       } catch (error) {
-        this.endingBuffer = null;
+        if (chapterWorld === null) this.endingBuffer = null;
+        else if (this.chapterTrack?.world === chapterWorld) this.chapterTrack = null;
         if (this.endingPlayback === playback) this.endingPlayback = null;
       }
     }

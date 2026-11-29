@@ -22,6 +22,54 @@ const { spawn } = require('child_process');
   await page.reload();
   await page.waitForFunction(() => window.game);
   assert.equal(await page.locator('#news').isVisible(), false);
+  // Catálogos reais variam entre navegadores. Simula carregamento tardio e falha da voz online.
+  const speech = await browser.newPage();
+  await speech.addInitScript(() => {
+    const synth = new EventTarget();
+    const catalog = [];
+    const lines = [];
+    Object.assign(synth, { getVoices: () => catalog, cancel() {}, speak: line => lines.push(line) });
+    Object.defineProperty(window, 'speechSynthesis', { value: synth });
+    Object.defineProperty(window, 'SpeechSynthesisUtterance', { value: class { constructor(text) { this.text = text; } } });
+    window.speechFixture = { catalog, lines };
+  });
+  await speech.goto('http://localhost:8123/');
+  const spoken = await speech.evaluate(async () => {
+    const { catalog, lines } = speechFixture;
+    const voice = (name, localService) => ({ name, lang: 'pt-BR', voiceURI: name, localService });
+    game.speak('Olá');
+    catalog.push(voice('Microsoft Antonio Online', false), voice('Microsoft Maria', true),
+      voice('Microsoft Thalita Online', false), voice('Microsoft Francisca Online', false));
+    speechSynthesis.dispatchEvent(new Event('voiceschanged'));
+    const primary = lines.at(-1);
+    primary.onerror({ error: 'network' });
+    const retry = lines.at(-1);
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
+    game.save.kids = false;
+    game.wbSay('Hora da pausa');
+    await new Promise(resolve => setTimeout(resolve, 400));
+    const offline = lines.at(-1);
+    const before = lines.length;
+    game.wbSay('Pausa cancelada');
+    game.save.voice = false; game.stopNarration();
+    await new Promise(resolve => setTimeout(resolve, 400));
+    return [primary.voice.name, primary.pitch, retry.voice.name, offline.voice.name, offline.text, before === lines.length];
+  });
+  assert.deepEqual(spoken, ['Microsoft Francisca Online', 1, 'Microsoft Maria', 'Microsoft Maria', 'Hora da pausa', true]);
+  await speech.close();
+  const silhouettes = await page.evaluate(() => {
+    const stage = document.createElement('canvas'); stage.width = 160; stage.height = 160;
+    const ctx = stage.getContext('2d'), images = new Set();
+    for (const level of LEVELS.filter(l => l.boss)) {
+      const def = level.boss, look = def.supreme ? 'supreme' : def.master ? 'master' : BossLooks[level.world];
+      const pose = { t: 1, rank: def.mlevel || def.tier };
+      ctx.clearRect(0, 0, 160, 160);
+      game.drawBossSprite(ctx, 80, 80, 22, look, 3, pose);
+      images.add(stage.toDataURL());
+    }
+    return images.size;
+  });
+  assert.equal(silhouettes, 37);
   await page.waitForTimeout(500);
   await page.screenshot({ path: path.join(out, '1-titulo.png') });
   await page.evaluate(() => game.goto('worlds'));
@@ -64,6 +112,11 @@ const { spawn } = require('child_process');
     await new Promise((res) => setTimeout(res, 1500));
     return { state: game.state, moves: game.moves, par: r.moves, score: game.score, unlocked: game.save.unlocked };
   });
+  assert.equal(result.state, 'ending');
+  assert.equal(await page.evaluate(() => game.storyChapter.title), 'Barquinho de papel');
+  await page.screenshot({ path: path.join(out, '5-capitulo.png') });
+  await page.keyboard.press('Enter');
+  assert.equal(await page.evaluate(() => game.state), 'win');
   await page.screenshot({ path: path.join(out, '5-vitoria.png') });
   console.log('fase 1:', JSON.stringify(result));
 
@@ -145,7 +198,7 @@ const { spawn } = require('child_process');
     game.goto('title'); return res;
   });
   console.log('guardião:', JSON.stringify(guardiao));
-  if (guardiao.flores !== 5 || !guardiao.nextIsSupreme || !guardiao.prevIsMaster4 || !guardiao.lockedStart || !guardiao.lockedAt4 || !guardiao.openAt5 || guardiao.state !== 'win' || guardiao.title !== 'VOCE MERECEU PASSAR!' || guardiao.stars > 3) { console.log('FALHA: Labirinto do Guardião'); process.exit(1); }
+  if (guardiao.flores !== 5 || !guardiao.nextIsSupreme || !guardiao.prevIsMaster4 || !guardiao.lockedStart || !guardiao.lockedAt4 || !guardiao.openAt5 || guardiao.state !== 'ending' || guardiao.title !== 'VOCE MERECEU PASSAR!' || guardiao.stars > 3) { console.log('FALHA: Labirinto do Guardião'); process.exit(1); }
   const crescente = (a, dir) => a.every((v, i) => i === 0 || (dir > 0 ? v > a[i - 1] : v < a[i - 1]));
   if (mestre.niveis !== 5 || !crescente(mestre.hp, 1) || !crescente(mestre.shot, -1) || mestre.supreme.join() !== 'false,false,false,false,true' || mestre.zer.join() !== 'false,false,false,false,true') { console.log('FALHA: Tumba do Mestre'); process.exit(1); }
   if (estrutura.porMundo !== 12 || estrutura.bossPos.join() !== '3,6,9,12' || estrutura.tiers.join() !== '1,2,3,4' || estrutura.mini.attacks !== 1 || estrutura.mini.hp !== 2) { console.log('FALHA: estrutura de chefões'); process.exit(1); }
@@ -418,7 +471,7 @@ const { spawn } = require('child_process');
       }
       game.audio.portal = sound;
       const remaining = [...game.grid.rows.values()].flat().filter(c => c === 'I').length;
-      results.push(game.state === 'win' && (n === 8 ? remaining < before : portals > 0));
+      results.push(game.state === 'ending' && (n === 8 ? remaining < before : portals > 0));
     }
     return results;
   });
@@ -480,6 +533,30 @@ const { spawn } = require('child_process');
   await page.reload();
   await page.waitForFunction(() => window.game);
   await page.keyboard.press('e'); // gesto que libera o AudioContext
+  // Todas as saídas narrativas, incluindo as arenas e o Guardião das Flores.
+  const chapters = await page.evaluate(() => {
+    game.save.kids = false; game.audio.setMusic(false);
+    const titles = [];
+    for (let idx = 0; idx < LEVELS.length - 1; idx++) {
+      game.startLevel(idx);
+      game.winLevel();
+      const chapter = game.storyChapter;
+      if (game.state !== 'ending' || chapter !== STORY_CHAPTERS[idx]) throw Error('Capítulo ' + (idx + 1));
+      const saved = localStorage.getItem('tumba-da-mascara-save-v1');
+      for (const time of [1.5, 6.5, 10.1]) {
+        game.endingSince = null; game.endingTime = time; game.renderEnding();
+      }
+      if (game.state !== 'win' || saved !== localStorage.getItem('tumba-da-mascara-save-v1')) throw Error('Pontuação ' + (idx + 1));
+      titles.push(chapter.title);
+    }
+    game.audio.setMusic(true);
+    game.startLevel(1); game.winLevel();
+    return titles;
+  });
+  assert.equal(new Set(chapters).size, 101);
+  await page.waitForFunction(() => game.audio.endingPlayback?.source?.buffer.duration === 10);
+  await tapButton('ending-skip');
+  assert.equal(await page.evaluate(() => game.state), 'win');
   await page.evaluate(() => {
     game.save.kids = false;
     game.startLevel(LEVELS.length - 1); game.skipBossIntro();
@@ -501,7 +578,7 @@ const { spawn } = require('child_process');
   await browser.close();
   srv.kill();
   if (errors.length) { console.log('ERROS DE CONSOLE:'); errors.forEach((e) => console.log(' -', e)); process.exit(1); }
-  if (result.state !== 'win') { console.log('FALHA: fase 1 não foi vencida'); process.exit(1); }
+  if (result.state !== 'ending') { console.log('FALHA: fase 1 não foi vencida'); process.exit(1); }
   if (!chefe.lockedBefore || chefe.lockedAfter || chefe.hp !== 0 || chefe.state !== 'play' || chefe.introState !== 'bossintro' || chefe.deathState !== 'bossdeath') { console.log('FALHA: chefão'); process.exit(1); }
   if (chefe.log.some((r) => r.inWall || !r.canMove)) { console.log('FALHA: jogador preso após golpe no chefe'); process.exit(1); }
   if (trap.safe !== 'play' || trap.after !== 'dead') { console.log('FALHA: espinhos retráteis'); process.exit(1); }

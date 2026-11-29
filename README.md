@@ -22,6 +22,7 @@ Sem instalar nada além do Node. Também há `Dockerfile` e um workflow de GitHu
 
 - 102 fases em 9 mundos (12 por mundo, com chefão a cada 3 fases: três chefinhos e o chefão do mundo; a Tumba do Mestre tem 5 níveis da Máscara Mestre, e, antes do Nível Supremo, o Labirinto do Guardião das Flores) (Catacumba, Cripta Azul, Selva Perdida, Vulcão, Abismo, Templo Dourado, Sombras, Núcleo), todas validadas por um solver: saída e coletáveis sempre alcançáveis e **nenhum beco sem saída** (de qualquer parada, a saída continua alcançável).
 - Mapa de mundo estilo Super Mario World (terreno, caminho de pedra, portas, tochas, decorações por mundo, personagem caminhando) com prévia de cada fase; chefões únicos com entrada cinematográfica e ataques telegrafados em fases; Chefão Mestre final para zerar o jogo.
+- Os 37 chefões usam armas articuladas. Cada família tem uma silhueta e um rugido próprios. O laser marca a coluna de impacto antes de disparar.
 - Espinhos retráteis que saem dos blocos em ciclos, como no original.
 - Modo Arcade: coluna infinita para cima com espaço aberto, obstáculos e uma barreira piscante na cor do trecho que sobe em velocidade média. Encostou, perdeu.
 - 3 estrelas por fase. Power-ups: Escudo (ativação manual com toque duplo), Ímã, Congelar, Viciado em Moedas e Multiplicador, melhoráveis na loja. 13 máscaras com bônus percentuais e imunidades. Baús de recompensa e Pula-fase.
@@ -29,9 +30,11 @@ Sem instalar nada além do Node. Também há `Dockerfile` e um workflow de GitHu
 - Relíquias nas paredes dos chefões liberam oito escudos elementais. O elemento equipado altera a reação dos animais ao contato.
 - Nove espécies de animais, uma por mundo. O poder colossal carrega em 20 segundos de jogo e pode ser ativado pelo botão à direita ou pela tecla Q.
 - Caixas de gelo quebráveis a partir da fase 8 e portais em pares a partir da fase 25, com efeitos gráficos e sonoros próprios. O aviso de novidades aparece uma vez por edição após ser fechado.
+- Cada vitória da campanha apresenta um capítulo animado. Nas fases 1 a 101, o herói e a princesa trocam pistas por meio de um barquinho, um espelho e três notas de sino. As cenas funcionam offline e podem ser puladas.
 - Epílogo animado após a saída do Nível Supremo, com o resgate da princesa e a fanfarra 16 bits *Transformansion ending*, de Emma_MA. A faixa está incluída no cache offline em MP3. [Fonte e licença CC0](https://opengameart.org/content/transformansion-ending)
 - Música chiptune das fases e efeitos sonoros gerados em tempo real.
 - **Modo Lúdico** (para crianças pequenas) e **Modo Clássico**, com a mesma dificuldade: o lúdico adiciona voz em português, elogios, confete e mensagens carinhosas; a seta de dica é opcional e vem desligada.
+- A narração do modo lúdico e dos avisos de pausa usa as vozes do navegador, sem conta ou chave. O jogo prefere Microsoft Francisca em português brasileiro, seguida de Thalita e Maria. A disponibilidade depende do navegador e das vozes instaladas.
 - Fonte pixel art própria, efeito CRT, tremor de tela, partículas.
 
 Controles: deslizar na tela, ou setas / WASD no teclado. `P` pausa, `R` reinicia.

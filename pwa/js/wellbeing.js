@@ -138,16 +138,7 @@
   G.wbSay = function (text) {
     const a = this.audio;
     if (a && a.ctx) { a.tone({ type: 'triangle', freq: 660, dur: 0.12, vol: 0.2 }); a.tone({ type: 'triangle', freq: 880, dur: 0.18, vol: 0.2, at: 0.13 }); }
-    if (!this.save.voice || !root.speechSynthesis) return;
-    try {
-      root.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(text);
-      u.lang = 'pt-BR'; u.rate = 0.88; u.pitch = 1.1; u.volume = 1;
-      const voices = root.speechSynthesis.getVoices();
-      const v = voices.find((vv) => /pt[-_]BR/i.test(vv.lang)) || voices.find((vv) => /^pt/i.test(vv.lang));
-      if (v) u.voice = v;
-      setTimeout(() => root.speechSynthesis.speak(u), 350);
-    } catch (e) { /* sem voz */ }
+    this.narrate(text, 350);
     this.wbLastText = text;
   };
 

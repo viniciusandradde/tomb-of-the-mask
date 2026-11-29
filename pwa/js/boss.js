@@ -11,17 +11,16 @@
   const lerp = (a, b, t) => a + (b - a) * t;
   function hexToRgb(h) { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
   function rgba(h, a) { const [r, g, b] = hexToRgb(h); return `rgba(${r},${g},${b},${a})`; }
-  function shade(h, f) { const [r, g, b] = hexToRgb(h).map((c) => clamp(Math.round(c * f), 0, 255)); return `rgb(${r},${g},${b})`; }
 
   // Aparência e repertório de ataques por mundo
   const LOOKS = ['skull', 'ghost', 'totem', 'magma', 'kraken', 'pharaoh', 'shadow', 'core'];
   const ATTACKS = [
-    ['shots', 'bats'],
+    ['shots', 'bats', 'beam'],
     ['shots', 'beam'],
-    ['spikes', 'bats', 'shots'],
-    ['rain', 'shots'],
+    ['spikes', 'bats', 'shots', 'beam'],
+    ['rain', 'shots', 'beam'],
     ['beam', 'bats', 'slam'],
-    ['spikes', 'rain'],
+    ['spikes', 'rain', 'beam'],
     ['dark', 'beam', 'bats'],
     ['rain', 'beam', 'slam', 'spikes'],
   ];
@@ -38,6 +37,7 @@
     }
     const w = this.level.world;
     this.boss = {
+      rank: def.mlevel || def.tier || 1, roar: 0, recoil: 0,
       name: def.name, hp: def.hp, maxHp: def.hp, speed: def.speed, period: def.shot, batEvery: def.bats, size: def.size || 3, master: !!def.master, supreme: !!def.supreme, mlevel: def.mlevel || 0,
       look: def.supreme ? 'supreme' : def.master ? 'master' : LOOKS[w % LOOKS.length], attacks: def.master ? MASTER_ATTACKS : ATTACKS[w % ATTACKS.length].slice(0, def.attacks || 99), attackIdx: 0,
       x: COLS / 2, y: 2.5, homeY: 2.5, dir: 1, stun: 0, hitCd: 0, timer: 2.2, coreTimer: 0.8, dead: false, deathT: 0, phase: 0, flash: 0,
@@ -67,14 +67,18 @@
     if (this.save.shake) this.shake = 0.5;
     this.flash = 0.4;
     const a = this.audio;
-    a.tone({ type: 'sawtooth', freq: 90, to: 45, dur: 0.7, vol: 0.5 }); a.tone({ type: 'square', freq: 60, to: 30, dur: 0.8, vol: 0.3, at: 0.05 }); a.noise({ dur: 0.5, vol: 0.3, hp: 80, lp: 1200 });
+    const b = this.boss, pitch = root.BossFamilies[b.look].pitch * (1.07 - b.rank * 0.035);
+    b.roar = 1;
+    a.tone({ type: 'sawtooth', freq: pitch * 0.72, to: pitch * 1.55, dur: 0.15, vol: 0.2 });
+    a.tone({ type: b.look === 'ghost' ? 'sine' : 'triangle', freq: pitch * 1.55, to: pitch * 0.48, dur: 0.59, vol: 0.42, at: 0.11 });
+    a.noise({ dur: 0.42, vol: 0.23, hp: pitch, lp: pitch * 8, at: 0.12 });
     if (navigator.vibrate) { try { navigator.vibrate([60, 40, 120]); } catch (e) { /* ignorado */ } }
   };
   G.updateBossCine = function (dt) {
     this.updateFx(dt);
     const c = this.cine; if (!c) { this.state = 'play'; return; }
     c.t += dt;
-    const b = this.boss; b.phase += dt;
+    const b = this.boss; b.phase += dt; b.roar = Math.max(0, b.roar - dt * 1.4);
     if (c.kind === 'intro') {
       // câmera sobe até o corredor do chefe
       const topPad = (this.ui * 7 + 22) / this.tile;
@@ -149,6 +153,8 @@
   G.updateBoss = function (dt) {
     const b = this.boss, p = this.player;
     b.phase += dt;
+    b.roar = Math.max(0, b.roar - dt * 1.4);
+    b.recoil = Math.max(0, b.recoil - dt * 2.8);
     if (b.dead) return;
     b.flash = Math.max(0, b.flash - dt); b.hitCd = Math.max(0, b.hitCd - dt); b.shakeT = Math.max(0, b.shakeT - dt);
     if (b.dark > 0) b.dark -= dt;
@@ -248,6 +254,7 @@
   };
   G.bossFire = function (pd) {
     const b = this.boss, p = this.player;
+    b.recoil = 1;
     switch (pd.type) {
       case 'shots': this.shots.push({ x: pd.col + 0.5, y: 4.2, dx: 0, dy: 1, life: 8 }); this.audio.shoot(); break;
       case 'rain': for (const c of pd.cols) this.shots.push({ x: c + 0.5, y: 4.2, dx: 0, dy: 1, life: 8 }); this.audio.shoot(); break;
@@ -273,76 +280,9 @@
   };
 
   // --- desenho -------------------------------------------------------------------
-  // Sprite do chefe por aparência. s = tamanho de uma célula; opts: {stunned, flash, enraged, dead, t, lookX}
-  G.drawBossSprite = function (ctx, cx, cy, s, look, size, opts) {
-    const o = opts || {}, t = o.t || 0;
-    const w = size * s * 0.9, h = s * 2.6;
-    const worldCol = o.color || '#c065d8';
-    const supreme = look === 'supreme'; if (supreme) look = 'master'; // Suprema: mesma forma do Mestre, roxo e dourado
-    const palette = {
-      skull: ['#d8d8e0', '#9a9aa8'], ghost: ['#bfe9ff', '#6aa9c9'], totem: ['#9c6a3c', '#5e3d1f'], magma: ['#3a1208', '#ff6a1a'],
-      kraken: ['#2a6f8a', '#1a3e55'], pharaoh: ['#f5c542', '#2a5bff'], shadow: ['#1a0a24', '#b04cff'], core: ['#7a0d0d', '#ff3b3b'], master: supreme ? ['#3a0f5a', '#ffd23f'] : ['#f7f0d0', '#ffd23f'],
-    }[look] || [shade(worldCol, 0.8), shade(worldCol, 0.5)];
-    let body = palette[0];
-    if (o.flash) body = '#ffffff'; else if (o.stunned) body = Math.floor(t * 10) % 2 ? '#dfe8ff' : '#9ad8ff'; else if (o.enraged && Math.floor(t * 6) % 2) body = shade(palette[0], 1.25);
-    ctx.save(); ctx.translate(cx, cy);
-    if (o.dead) { const k = clamp(1 - o.dead / 1.6, 0, 1); ctx.globalAlpha = k; ctx.scale(1 + (1 - k) * 0.5, k); }
-    if (look === 'ghost') ctx.globalAlpha *= 0.85;
-    const bob = Math.sin(t * 3) * s * 0.08 + (o.shake ? (Math.random() - 0.5) * s * 0.2 : 0);
-    ctx.translate(o.shake ? (Math.random() - 0.5) * s * 0.2 : 0, bob);
-    ctx.shadowColor = o.stunned ? '#8cf5ff' : palette[1]; ctx.shadowBlur = 18;
-    // tentáculos / cauda antes do corpo
-    if (look === 'kraken') {
-      ctx.fillStyle = palette[0];
-      for (let i = 0; i < 4; i++) { const bx = -w / 2 + (i + 0.5) * (w / 4); for (let j = 0; j < 4; j++) { const yy = h / 2 + j * s * 0.3, xx = bx + Math.sin(t * 4 + i + j * 0.8) * s * 0.18; ctx.fillRect(xx - s * 0.12, yy, s * 0.24, s * 0.3); } }
-    }
-    if (look === 'ghost') { // barra ondulada embaixo
-      ctx.fillStyle = body; ctx.fillRect(-w / 2, -h / 2, w, h * 0.75);
-      for (let i = 0; i < 5; i++) { const bx = -w / 2 + i * (w / 5); ctx.beginPath(); ctx.moveTo(bx, h * 0.25); ctx.lineTo(bx + w / 10, h / 2 + Math.sin(t * 6 + i) * s * 0.15); ctx.lineTo(bx + w / 5, h * 0.25); ctx.closePath(); ctx.fill(); }
-    } else if (look === 'totem') {
-      for (let i = 0; i < 3; i++) { ctx.fillStyle = i % 2 ? palette[1] : body; ctx.fillRect(-w / 2 + (i === 1 ? -s * 0.15 : 0), -h / 2 + i * (h / 3), w + (i === 1 ? s * 0.3 : 0), h / 3); }
-    } else { ctx.fillStyle = body; ctx.fillRect(-w / 2, -h / 2, w, h); }
-    ctx.shadowBlur = 0;
-    // adornos do topo
-    ctx.fillStyle = palette[1];
-    if (look === 'pharaoh' || look === 'master') { // coroa / nemes
-      ctx.fillRect(-w / 2 - s * 0.15, -h / 2 - s * 0.2, w + s * 0.3, s * 0.3);
-      for (let i = 0; i < 5; i++) ctx.fillRect(-w / 2 + i * (w / 5) + 3, -h / 2 - s * 0.55, w / 5 - 6, s * 0.4);
-      if (look === 'master') { ctx.fillStyle = '#ff3b3b'; ctx.fillRect(-s * 0.15, -h / 2 - s * 0.5, s * 0.3, s * 0.3); }
-    } else if (look === 'skull' || look === 'shadow') { // chifres
-      ctx.beginPath(); ctx.moveTo(-w / 2, -h / 2); ctx.lineTo(-w / 2 - s * 0.35, -h / 2 - s * 0.6); ctx.lineTo(-w / 2 + s * 0.4, -h / 2); ctx.closePath(); ctx.fill();
-      ctx.beginPath(); ctx.moveTo(w / 2, -h / 2); ctx.lineTo(w / 2 + s * 0.35, -h / 2 - s * 0.6); ctx.lineTo(w / 2 - s * 0.4, -h / 2); ctx.closePath(); ctx.fill();
-    } else if (look === 'magma' || look === 'core') { // picos
-      for (let i = 0; i < size * 2; i++) { const bx = -w / 2 + i * (w / (size * 2)); ctx.beginPath(); ctx.moveTo(bx, -h / 2); ctx.lineTo(bx + w / (size * 4), -h / 2 - s * 0.45); ctx.lineTo(bx + w / (size * 2), -h / 2); ctx.closePath(); ctx.fill(); }
-    } else if (look === 'totem') { // folhas
-      ctx.fillStyle = '#7fc33a'; for (let i = -2; i <= 2; i++) ctx.fillRect(i * s * 0.4 - s * 0.1, -h / 2 - s * 0.35 - Math.abs(i) * s * 0.08, s * 0.2, s * 0.35);
-    } else if (look === 'kraken') { // crista
-      for (let i = 0; i < 3; i++) ctx.fillRect(-s * 0.45 + i * s * 0.4, -h / 2 - s * 0.3 - (i === 1 ? s * 0.15 : 0), s * 0.2, s * 0.3 + (i === 1 ? s * 0.15 : 0));
-    }
-    // detalhes do corpo
-    if (look === 'magma') { ctx.fillStyle = Math.floor(t * 8) % 2 ? '#ff6a1a' : '#ffd23f'; for (let i = 0; i < 4; i++) { ctx.fillRect(-w / 2 + s * 0.3 + i * (w / 4), -h * 0.1 + Math.sin(i * 2.3) * s * 0.4, s * 0.1, s * 0.6); } }
-    if (look === 'core') { const r = s * (0.45 + 0.08 * Math.sin(t * 6)); ctx.fillStyle = '#ffffff'; ctx.shadowColor = '#ff3b3b'; ctx.shadowBlur = 20; ctx.beginPath(); ctx.arc(0, h * 0.1, r, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0; }
-    if (look === 'pharaoh') { ctx.fillStyle = '#2a5bff'; for (let i = 0; i < 3; i++) ctx.fillRect(-w / 2, -h / 2 + s * 0.2 + i * s * 0.35, w, s * 0.1); ctx.fillStyle = '#2a5bff'; ctx.fillRect(-s * 0.15, h * 0.3, s * 0.3, s * 0.5); }
-    if (look === 'skull') { ctx.fillStyle = palette[1]; ctx.fillRect(-w * 0.1, -h * 0.05, w * 0.2, s * 0.35); ctx.fillRect(-w / 2 + s * 0.2, -h / 2 + s * 0.3, s * 0.1, s * 0.5); }
-    // olhos (sombra tem 3 pares)
-    const eyeRows = look === 'shadow' ? [[-w * 0.3, -h * 0.25], [w * 0.3, -h * 0.25], [-w * 0.15, 0], [w * 0.15, 0], [-w * 0.35, h * 0.1], [w * 0.35, h * 0.1]] : look === 'master' ? [[-w * 0.3, -h * 0.15], [w * 0.3, -h * 0.15], [0, -h * 0.35]] : [[-w * 0.3, -h * 0.12], [w * 0.3, -h * 0.12]];
-    const eye = s * (look === 'shadow' ? 0.3 : 0.45), look2 = clamp((o.lookX || 0) * 0.1, -0.15, 0.15) * s;
-    for (const [ex, ey] of eyeRows) {
-      ctx.fillStyle = '#1a0a1a'; if (look !== 'shadow') ctx.fillRect(ex - eye / 2, ey - eye / 2, eye, eye);
-      const pu = eye * 0.45;
-      if (o.stunned) { ctx.strokeStyle = '#8cf5ff'; ctx.lineWidth = Math.max(2, s * 0.08); ctx.beginPath(); ctx.moveTo(ex - pu, ey - pu); ctx.lineTo(ex + pu, ey + pu); ctx.moveTo(ex + pu, ey - pu); ctx.lineTo(ex - pu, ey + pu); ctx.stroke(); }
-      else { ctx.fillStyle = o.enraged ? '#ffd23f' : (look === 'ghost' ? '#2a5bff' : '#ff3b3b'); ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 10; ctx.fillRect(ex - pu / 2 + look2, ey - pu / 2, pu, pu); ctx.shadowBlur = 0; }
-    }
-    // boca
-    if (look !== 'ghost' && look !== 'core') {
-      ctx.fillStyle = '#1a0a1a'; ctx.fillRect(-w * 0.3, h * 0.22, w * 0.6, s * 0.3);
-      ctx.fillStyle = '#ffffff'; const teeth = look === 'skull' ? 7 : 5; for (let i = 0; i < teeth; i++) ctx.fillRect(-w * 0.3 + i * (w * 0.6 / teeth) + 2, h * 0.22, w * 0.6 / teeth - 4, s * 0.12);
-    }
-    ctx.restore();
-  };
-
   G.drawBoss = function (ox, oy) {
     const ctx = this.ctx, s = this.tile, b = this.boss;
+    const laser = root.BossFamilies[b.look].ink[4];
     // telegrafias: coluna do raio/tiro, investida, espinhos
     if (b.pending && (b.pending.type === 'beam' || b.pending.type === 'shots' || b.pending.type === 'rain' || b.pending.type === 'slam')) {
       const cols = b.pending.type === 'rain' ? b.pending.cols : [b.pending.col];
@@ -350,16 +290,32 @@
       for (const c of cols) {
         const endY = this.columnReach(c);
         ctx.fillStyle = rgba(b.pending.type === 'beam' || b.pending.type === 'slam' ? '#ff3b3b' : '#ffd23f', 0.12 + 0.18 * k * (Math.floor(this.t * 12) % 2));
-        ctx.fillRect(ox + c * s, oy + 4 * s, s, (endY - 3) * s);
+        const top = b.pending.type === 'beam' ? 1 : 4;
+        ctx.fillRect(ox + c * s, oy + top * s, s, (endY + 1 - top) * s);
+        if (b.pending.type === 'beam') {
+          const center = ox + (c + 0.5) * s;
+          ctx.fillStyle = rgba(laser, 0.65);
+          for (let row = 1; row <= endY; row++) {
+            const gap = (0.4 - 0.28 * k) * s;
+            ctx.fillRect(center - gap, oy + (row + 0.3) * s, 2, s * 0.24);
+            ctx.fillRect(center + gap - 2, oy + (row + 0.3) * s, 2, s * 0.24);
+          }
+        }
       }
     }
     for (const bm of this.beams) {
       const a = bm.active ? 0.9 : (0.75 - bm.t) / 0.15 * 0.9;
-      ctx.fillStyle = rgba('#ffffff', a); ctx.shadowColor = '#ff3b3b'; ctx.shadowBlur = 24;
+      ctx.fillStyle = rgba('#ffffff', a); ctx.shadowColor = laser; ctx.shadowBlur = 18;
       const wdt = s * (bm.active ? 0.5 + 0.2 * Math.sin(this.t * 40) : 0.2);
       ctx.fillRect(ox + (bm.x + 0.5) * s - wdt / 2, oy + 1 * s, wdt, (bm.endY) * s);
       ctx.shadowBlur = 0;
-      ctx.fillStyle = rgba('#ff3b3b', a * 0.5); ctx.fillRect(ox + bm.x * s, oy + 1 * s, s, bm.endY * s);
+      ctx.fillStyle = rgba(laser, a * 0.5); ctx.fillRect(ox + bm.x * s, oy + s, s, bm.endY * s);
+      const impactX = ox + (bm.x + 0.5) * s, impactY = oy + (bm.endY + 1) * s;
+      ctx.fillStyle = rgba('#fff9cd', a);
+      for (let i = 0; i < 7; i++) {
+        const arc = i * Math.PI / 6, reach = ((bm.t * 3 + i / 7) % 1) * s * 0.72;
+        ctx.fillRect(impactX + Math.cos(arc) * reach, impactY - Math.sin(arc) * reach - 3, 3, 3);
+      }
     }
     for (const ts of this.tempSpikes) {
       const ext = ts.state === 'warn' ? 0.18 : ts.state === 'active' ? 1 : 1 - ts.t / 0.15;
@@ -368,6 +324,7 @@
     if (b.dead && b.deathT > 1.6) return;
     this.drawBossSprite(ctx, ox + b.x * s, oy + b.y * s, s, b.look, b.size, {
       t: b.phase, stunned: b.stun > 0, flash: b.flash > 0 && Math.floor(this.t * 30) % 2 === 0, enraged: b.enraged, dead: b.dead ? b.deathT : 0,
+      rank: b.rank, roar: b.roar, recoil: b.recoil, charge: b.pending ? 1 - b.pending.t / b.pending.dur : 0,
       shake: b.shakeT > 0, lookX: this.player.x - b.x, color: this.world.color,
     });
     if (b.element && !b.dead) this.drawAnimalEffect(ox + b.x * s, oy + (b.y - 1) * s, b);
