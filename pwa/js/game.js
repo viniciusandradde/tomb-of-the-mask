@@ -921,13 +921,12 @@
       this.newWorld = wasUnlocked !== this.save.unlocked && root.LEVELS[idx + 1] && root.LEVELS[idx + 1].world !== root.LEVELS[idx].world;
       Save.write();
       this.state = 'win'; this.buttons = []; this.winAt = this.t;
-      if (!supreme && this.wbMaybeWarn) setTimeout(() => this.wbMaybeWarn(), 900);
       this.winTitle = this.level.guardian ? 'VOCE MERECEU PASSAR!' : this.kids() ? this.pick(['MUITO BEM!', 'INCRIVEL!', 'VOCE CONSEGUIU!', 'UAU!']) : 'COMPLETA!';
       if (this.level.guardian && this.guardianWinLine) this.guardianWinLine();
       this.confetti = (this.kids() || this.level.boss) ? (this.level.boss && this.level.boss.master ? 3 : 1) : 0;
-      if (supreme) { this.startEnding(); return; }
-      else if (this.level.boss && this.level.boss.master && this.kids()) this.speak('Muito bem! Agora a Máscara Mestre vai ficar mais forte. Vamos para o próximo nível!');
-      if (this.kids()) this.speak(this.pick(ELOGIOS) + (stars === 3 ? ' Três estrelas!' : stars === 0 ? ' Tente pegar as estrelas douradas!' : ''));
+      if (!supreme && this.level.boss && this.level.boss.master && this.kids()) this.speak('Muito bem! Agora a Máscara Mestre vai ficar mais forte. Vamos para o próximo nível!');
+      if (!supreme && this.kids() && !this.level.guardian && !this.level.boss?.master) this.speak(this.pick(ELOGIOS) + (stars === 3 ? ' Três estrelas!' : stars === 0 ? ' Tente pegar as estrelas douradas!' : ''));
+      this.startEnding();
     }
     restart() { if (this.wbCheckpoint && this.wbCheckpoint()) return; if (this.mode === 'arcade') this.startArcade(); else this.startLevel(this.levelIndex); }
     nextLevel() {

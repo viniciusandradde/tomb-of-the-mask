@@ -86,3 +86,7 @@ Ao atravessar a saída do Nível Supremo, você encontra a princesa. O escudo es
 A Catacumba tem morcegos, a Cripta Azul tem mariposas, a Selva Perdida tem jaguatiricas e o Vulcão tem salamandras. No Abismo nadam arraias, no Templo Dourado andam escaravelhos e nas Sombras voam corujas. No Núcleo há escorpiões, e na Tumba do Mestre aparecem raposas lunares.
 
 O botão **Colossal** fica no canto inferior direito. A carga leva 20 segundos de partida e acompanha você entre fases na mesma sessão. Na pausa e nos menus, o contador para. Quando aparecer **Ativar**, toque no botão ou pressione **Q**. A onda elimina flechas e paralisa animais em até seis casas por três segundos. A máscara fica protegida de impactos comuns por dois segundos.
+
+### A história da campanha
+
+Ao alcançar a saída, você vê o próximo trecho da história e depois a pontuação. Cada fase tem seu próprio capítulo, inclusive ao jogar uma fase antiga de novo. Os 101 primeiros capítulos duram dez segundos cada. O capítulo 102 é o resgate da princesa. As recompensas já ficam salvas antes da cena. **Pular cena**, Enter ou a barra de espaço levam à pontuação. A opção **Música** controla a trilha, inclusive offline.

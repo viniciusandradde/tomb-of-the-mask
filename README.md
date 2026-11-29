@@ -29,6 +29,7 @@ Sem instalar nada além do Node. Também há `Dockerfile` e um workflow de GitHu
 - Relíquias nas paredes dos chefões liberam oito escudos elementais. O elemento equipado altera a reação dos animais ao contato.
 - Nove espécies de animais, uma por mundo. O poder colossal carrega em 20 segundos de jogo e pode ser ativado pelo botão à direita ou pela tecla Q.
 - Caixas de gelo quebráveis a partir da fase 8 e portais em pares a partir da fase 25, com efeitos gráficos e sonoros próprios. O aviso de novidades aparece uma vez por edição após ser fechado.
+- Cada vitória da campanha apresenta um capítulo animado. Nas fases 1 a 101, o herói e a princesa trocam pistas por meio de um barquinho, um espelho e três notas de sino. As cenas funcionam offline e podem ser puladas.
 - Epílogo animado após a saída do Nível Supremo, com o resgate da princesa e a fanfarra 16 bits *Transformansion ending*, de Emma_MA. A faixa está incluída no cache offline em MP3. [Fonte e licença CC0](https://opengameart.org/content/transformansion-ending)
 - Música chiptune das fases e efeitos sonoros gerados em tempo real.
 - **Modo Lúdico** (para crianças pequenas) e **Modo Clássico**, com a mesma dificuldade: o lúdico adiciona voz em português, elogios, confete e mensagens carinhosas; a seta de dica é opcional e vem desligada.
