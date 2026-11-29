@@ -43,6 +43,7 @@
       x: COLS / 2, y: 2.5, homeY: 2.5, dir: 1, stun: 0, hitCd: 0, timer: 2.2, coreTimer: 0.8, dead: false, deathT: 0, phase: 0, flash: 0,
       pending: null, slam: null, dark: 0, enraged: false, shakeT: 0,
     };
+    this.placeRelic(res.stops);
     this.coreCands = cands;
     this.core = null;
     this.beams = []; this.tempSpikes = [];
@@ -154,19 +155,20 @@
     const half = b.size / 2;
     const stunned = b.stun > 0;
     if (stunned) { b.stun -= dt; if (b.stun <= 0) { b.stun = 0; this.toastMsg('ELE ACORDOU!'); } }
-    const frozen = p.freeze > 0;
+    const speed = this.animalSpeed(b, dt);
+    const frozen = p.freeze > 0 || speed === 0;
     const hpFrac = b.hp / b.maxHp;
     if (!b.enraged && hpFrac <= 0.5) { b.enraged = true; this.toastMsg('ELE FICOU AGITADO!'); this.bossRoar(); }
     // investida (slam): desce pela coluna e volta
     if (b.slam) {
-      const sl = b.slam; sl.t += dt;
+      const sl = b.slam; sl.t += dt * speed;
       if (sl.t < 0.35) b.y = lerp(b.homeY, sl.endY - 0.5, sl.t / 0.35);
       else if (sl.t < 0.85) b.y = sl.endY - 0.5;
       else if (sl.t < 1.4) b.y = lerp(sl.endY - 0.5, b.homeY, (sl.t - 0.85) / 0.55);
       else { b.y = b.homeY; b.slam = null; }
       if (sl.t >= 0.35 && !sl.hit) { sl.hit = true; if (this.save.shake) this.shake = 0.3; this.audio.bump(); this.burst(b.x, b.y + 1, 20, this.world.color, 4); }
     } else if (!stunned && !frozen) {
-      const sp = b.speed * (b.enraged ? 1.3 : 1) * (b.pending && b.pending.type === 'beam' ? 0 : 1);
+      const sp = b.speed * speed * (b.enraged ? 1.3 : 1) * (b.pending && b.pending.type === 'beam' ? 0 : 1);
       b.x += b.dir * sp * dt;
       if (b.x - half < 1) { b.x = 1 + half; b.dir = 1; } else if (b.x + half > COLS - 1) { b.x = COLS - 1 - half; b.dir = -1; }
     }
@@ -241,7 +243,7 @@
         this.score += 250;
         if (b.hp <= 0) this.bossDefeated();
         else { this.toastMsg(b.hp === 1 ? 'QUASE CALMO!' : 'ACALMOU UM POUCO! FALTAM ' + b.hp); if (this.kids()) this.speak(b.hp === 1 ? 'Quase lá!' : 'Ele está se acalmando!'); }
-      } else if (!stunned && p.invul <= 0) this.die('chefao');
+      } else if (!stunned && !b.element && p.invul <= 0) this.hit('chefao', b.look === 'kraken' ? b : null);
     }
   };
   G.bossFire = function (pd) {
@@ -368,6 +370,7 @@
       t: b.phase, stunned: b.stun > 0, flash: b.flash > 0 && Math.floor(this.t * 30) % 2 === 0, enraged: b.enraged, dead: b.dead ? b.deathT : 0,
       shake: b.shakeT > 0, lookX: this.player.x - b.x, color: this.world.color,
     });
+    if (b.element && !b.dead) this.drawAnimalEffect(ox + b.x * s, oy + (b.y - 1) * s, b);
     // núcleo de energia
     if (this.core) {
       const k = s * (0.3 + 0.08 * Math.sin(this.core.t * 8));
@@ -399,7 +402,7 @@
       ctx.fillStyle = g2; ctx.fillRect(0, 0, this.W, this.H);
       ctx.restore();
     }
-    const y = this.H - (u * 7 + 18) - 14 - u * 8;
+    const y = this.H - (u * 7 + 18) - 34 - u * 8;
     const w = Math.min(this.W * 0.7, 300), x = this.W / 2 - w / 2;
     ctx.fillStyle = 'rgba(0,0,0,0.65)'; ctx.fillRect(x - 6, y - 4, w + 12, u * 7 + 18);
     F.text(ctx, b.name + (b.enraged ? '  AGITADO' : ''), this.W / 2, y, Math.max(1, u - 1), b.enraged ? '#ffd23f' : (b.master ? '#ffffff' : this.world.accent), 'center');

@@ -47,7 +47,7 @@
     { id: 'fantasma', name: 'FANTASMA', color: '#8cf5ff', eye: '#0a2a33', cost: 300, perk: 'IMA DE PONTOS PERMANENTE', perkId: 'magnet' },
     { id: 'tiki', name: 'TIKI', color: '#ff7a3d', eye: '#3a1200', cost: 600, perk: 'COMECA COM ESCUDO', perkId: 'shield' },
     { id: 'rei', name: 'REI', color: '#f0f0f0', eye: '#4a3a00', cost: 1000, perk: 'MOEDAS VALEM DOBRO', perkId: 'coins2x' },
-    { id: 'sombra', name: 'SOMBRA', color: '#b04cff', eye: '#eaffff', cost: 1500, perk: 'MORCEGOS MAIS LENTOS', perkId: 'slowbats' },
+    { id: 'sombra', name: 'SOMBRA', color: '#b04cff', eye: '#eaffff', cost: 1500, perk: 'ANIMAIS MAIS LENTOS', perkId: 'slowbats' },
   ];
 
   // ------------------------------------------------------------ salvamento
@@ -61,6 +61,8 @@
       this.data.inv = Object.assign({ shield: 1, skip: 0 }, this.data.inv || {});
       this.data.up = Object.assign({ magnet: 0, freeze: 0, addict: 0, boost: 0 }, this.data.up || {});
       this.data.chests = this.data.chests || {};
+      // A versão anterior guardava apenas o tema equipado.
+      if (!Array.isArray(this.data.relics)) this.data.relics = this.data.shieldTheme ? [this.data.shieldTheme] : [];
       // migração 10 -> 12 fases por mundo (chefão a cada 3 fases): remapeia progresso, estrelas e baús
       if (this.data.layout !== 12) {
         const PER = 12, mapIdx = (k) => { k = +k; const w = Math.floor(k / 10), i = k % 10; return w >= 8 ? 8 * PER : w * PER + [0, 1, 3, 4, 6, 7, 9, 10, 10, 11][i]; };
@@ -123,6 +125,7 @@
 
     // ------------------------------------------------------------ layout
     resize() {
+      this.buttons = [];
       const dpr = Math.min(root.devicePixelRatio || 1, 2);
       const w = root.innerWidth, h = root.innerHeight;
       this.canvas.width = Math.round(w * dpr); this.canvas.height = Math.round(h * dpr);
@@ -171,7 +174,9 @@
         if (!moved && inGame && Math.hypot(dx, dy) >= FLICK && now() - st < 0.3) { moved = true; swipe(dx, dy); }
         if (!moved) {
           const nowT = now();
-          if (this.state === 'play' && this.lastTapAt && nowT - this.lastTapAt < 0.32) { this.lastTapAt = 0; this.useShield(); }
+          const hudButton = this.state === 'play' && this.buttons.some(b => e.clientX >= b.x && e.clientX <= b.x + b.w && e.clientY >= b.y && e.clientY <= b.y + b.h);
+          if (hudButton) { this.lastTapAt = 0; this.tap(e.clientX, e.clientY); }
+          else if (this.state === 'play' && this.lastTapAt && nowT - this.lastTapAt < 0.32) { this.lastTapAt = 0; this.useShield(); }
           else { this.lastTapAt = nowT; this.tap(e.clientX, e.clientY); }
         }
         lastDir = null;
@@ -186,6 +191,7 @@
         else if (k === 'Escape' || k === 'p' || k === 'P') this.togglePause();
         else if (k === 'Enter' || k === ' ') { e.preventDefault(); this.confirm(); }
         else if (k === 'r' || k === 'R') { if (this.state === 'play' || this.state === 'dead') this.restart(); }
+        else if ((k === 'q' || k === 'Q') && !e.repeat) this.useColossal();
         else if (k === 'e' || k === 'E' || k === 'Shift') { if (this.state === 'play') this.useShield(); }
       });
       // iOS: 'touchend' e 'click' são os gestos que liberam o áudio
@@ -355,7 +361,7 @@
       this.bats = []; this.shots = []; this.shooters = []; this.particles = []; this.traps = []; this.trapClock = 0;
       this.spawnEntities(this.grid.minY, this.grid.maxY);
       this.fluid = fluid ? { type: fluid.type, speed: fluid.speed, delay: fluid.delay, y: this.grid.maxY + 2, started: false, warned: false } : null;
-      this.boss = null; this.core = null;
+      this.boss = null; this.core = null; this.wave = null; this.lastAnimalName = '';
       this.camY = this.player.y - this.viewRows() / 2;
       this.started = false;
     }
@@ -370,7 +376,7 @@
           this.traps.push({ x, y, phase: (y % 3) * 0.8 }); // faixas sincronizadas por linha
         } else if (c in M.SHOOTERS) {
           this.shooters.push({ x, y, dx: M.SHOOTERS[c][0], dy: M.SHOOTERS[c][1], timer: 0.8 + Math.random() * SHOT_PERIOD });
-        } else if (c === T.DOT) this.dotsLeft++;
+        } else if (c === T.DOT || c === T.ICE) this.dotsLeft++;
       }
     }
 
@@ -399,11 +405,15 @@
       if (p.moving) { p.queued = d; return; }
       this.beginMove(d);
     }
+    slideTarget(x, y, d) {
+      // alvo: desliza até o próximo sólido (ignorando espinhos, que matam ao passar)
+      let tx = x, ty = y;
+      while (!this.blocked(tx + d[0], ty + d[1])) { tx += d[0]; ty += d[1]; if (Math.abs(tx - x) + Math.abs(ty - y) > 200) break; }
+      return [tx, ty];
+    }
     beginMove(d) {
       const p = this.player;
-      // alvo: desliza até o próximo sólido (ignorando espinhos, que matam ao passar)
-      let tx = p.cx, ty = p.cy;
-      while (!this.blocked(tx + d[0], ty + d[1])) { tx += d[0]; ty += d[1]; if (Math.abs(tx - p.cx) + Math.abs(ty - p.cy) > 200) break; }
+      const [tx, ty] = this.slideTarget(p.cx, p.cy, d);
       if (this.guardianLocked && this.guardianLocked() && this.grid.get(tx + d[0], ty + d[1]) === T.EXIT) this.guardianWarn();
       if (tx === p.cx && ty === p.cy) { this.bumpFx(d); return; }
       p.dir = d; p.face = d; p.moving = true; p.tx = tx; p.ty = ty; p.queued = null;
@@ -592,6 +602,7 @@
       if (this.save.shake) this.shake = Math.max(this.shake, FX.shakeDur);
       this.hitStop = Math.max(this.hitStop, FX.hitStop);
       p.squash = 1; p.bumpDir = d; p.stretch = 0;
+      if (this.boss?.relic) this.takeRelic(d[0], d[1]);
       // poeira: nasce na face da parede e se espalha ao longo dela, com leve rebote
       const wx = p.x + d[0] * 0.5, wy = p.y + d[1] * 0.5;
       const col = shade(this.worldAtRow(p.cy + d[1]).color, 1.6);
@@ -639,6 +650,7 @@
     }
 
     update(dt) {
+      this.updateColossal(dt);
       this.updateFx(dt);
       const p = this.player;
       if (this.started) this.elapsed = now() - this.timeStart;
@@ -696,13 +708,18 @@
       const frozen = p.freeze > 0;
       const batSpeed = BAT_SPEED * (this.mask().slowBats ? 0.65 : 1);
       for (const b of this.bats) {
+        b.species ||= this.animalSpecies(b.y);
+        const speed = this.animalSpeed(b, dt) * batSpeed * b.species.pace;
+        if (frozen || !speed) continue;
         b.phase += dt * 10;
-        if (frozen) continue;
-        const nx = b.x + b.dx * batSpeed * dt, ny = b.y + b.dy * batSpeed * dt;
+        const nx = b.x + b.dx * speed * dt, ny = b.y + b.dy * speed * dt;
         const ahead = this.grid.get(Math.floor(nx + b.dx * 0.45), Math.floor(ny + b.dy * 0.45));
-        if (M.isSolid(ahead) || ahead === T.SPIKE) { b.dx = -b.dx; b.dy = -b.dy; }
+        if (M.isSolid(ahead) || ahead === T.ICE || ahead === T.SPIKE) { b.dx = -b.dx; b.dy = -b.dy; }
         else { b.x = nx; b.y = ny; }
-        if (!p.dead && this.started && !this.immune('bat') && Math.abs(b.x - p.x) < 0.7 && Math.abs(b.y - p.y) < 0.7) this.hit('morcego', b);
+        if (!b.element && !p.dead && this.started && !this.immune('bat') && Math.abs(b.x - p.x) < 0.7 && Math.abs(b.y - p.y) < 0.7) {
+          this.lastAnimalName = b.species.name;
+          this.hit('morcego', b);
+        }
       }
       // atiradores
       for (const s of this.shooters) {
@@ -725,7 +742,7 @@
           const st = Math.min(rem, 0.3); rem -= st;
           sh.x += sh.dx * st; sh.y += sh.dy * st;
           const c = this.grid.get(Math.floor(sh.x), Math.floor(sh.y));
-          if (M.isSolid(c) || (c === T.EXIT && this.bossAlive())) { sh.life = 0; this.burst(sh.x - sh.dx * 0.3, sh.y - sh.dy * 0.3, 4, '#ffffff', 1); break; }
+          if (M.isSolid(c) || c === T.ICE || (c === T.EXIT && this.bossAlive())) { sh.life = 0; this.burst(sh.x - sh.dx * 0.3, sh.y - sh.dy * 0.3, 4, '#ffffff', 1); break; }
           if (!p.dead && this.started && Math.abs(sh.x - p.x) < 0.6 && Math.abs(sh.y - p.y) < 0.6) { sh.life = 0; if (!this.immune('arrow')) this.hit('flecha'); break; }
         }
       }
@@ -807,14 +824,30 @@
       if (c === T.TRAP) { const tr = this.traps.find((q) => q.x === x && q.y === y); if (tr && this.trapState(tr).deadly && this.player.invul <= 0 && !this.immune('trap')) { this.die('espinho'); return; } }
       if (this.bossHazardAt && this.player.invul <= 0 && this.bossHazardAt(x, y)) { this.die('chefao'); return; }
       if (c === T.EXIT) { if (this.mode === 'stage') this.winLevel(); return; }
-      if (c === T.DOT || c === T.COIN || c === T.SHIELD || c === T.FREEZE || c === T.MAGNET || c === T.ADDICT || c === T.BOOST) this.collect(x, y, c);
+      if (c === T.PORTAL_A || c === T.PORTAL_B) {
+        const [ex, ey] = M.portalExit(this.level.rows, c);
+        const p = this.player;
+        p.cx = ex; p.cy = ey; p.x = ex + 0.5; p.y = ey + 0.5;
+        [p.tx, p.ty] = this.slideTarget(ex, ey, p.dir);
+        p.moving = p.tx !== ex || p.ty !== ey;
+        p.trail = [];
+        this.audio.portal();
+        this.burst(x + 0.5, y + 0.5, 12, '#ba88ff', 2);
+        this.burst(p.x, p.y, 12, '#82f7e5', 2);
+        return;
+      }
+      if (c === T.ICE || c === T.DOT || c === T.COIN || c === T.SHIELD || c === T.FREEZE || c === T.MAGNET || c === T.ADDICT || c === T.BOOST) this.collect(x, y, c);
     }
     collect(x, y, c) {
       const p = this.player;
       this.grid.set(x, y, T.EMPTY);
       const mult = p.boost > 0 ? this.boostMult() : 1;
-      if (c === T.DOT) {
-        this.score += 10 * mult; this.dotsLeft--; this.audio.dot();
+      if (c === T.DOT || c === T.ICE) {
+        this.score += 10 * mult; this.dotsLeft--;
+        if (c === T.ICE) {
+          this.audio.crackIce();
+          this.burst(x + 0.5, y + 0.5, 16, '#aef5ff', 3);
+        } else this.audio.dot();
         if (p.addict > 0) { this.save.coins += 1; this.sessionCoins = (this.sessionCoins || 0) + 1; }
         this.pops.push({ x: x + 0.5, y: y + 0.5, life: 0.16, color: this.worldAtRow(y).accent });
         this.burst(x + 0.5, y + 0.5, 3, this.worldAtRow(y).accent, 1.2);
@@ -833,15 +866,15 @@
       else if (c === T.BOOST) { p.boost = this.duration('boost'); this.audio.powerup(); this.toastMsg('PONTOS X' + this.boostMult() + '!'); this.burst(x + 0.5, y + 0.5, 12, '#ff4fa3', 2); }
       else if (c === T.MAGNET) { p.magnet = this.duration('magnet'); this.audio.powerup(); this.toastMsg('IMA!'); this.burst(x + 0.5, y + 0.5, 10, '#ff4fa3', 2); }
     }
-    hit(cause, bat) {
+    hit(cause, animal) {
       const p = this.player;
       if (p.invul > 0) return;
       if (p.shield > 0) {
         p.shield = 0; p.invul = 1.2; this.audio.shieldHit();
-        this.burst(p.x, p.y, 16, '#8cf5ff', 3);
-        if (bat) { this.bats.splice(this.bats.indexOf(bat), 1); this.burst(bat.x, bat.y, 10, '#b04cff', 2.5); }
+        this.burst(p.x, p.y, 16, this.shieldTheme().color, 3);
         if (this.save.shake) this.shake = 0.25;
         this.toastMsg('ESCUDO QUEBROU!');
+        if (animal) this.shieldContact(animal);
         return;
       }
       this.die(cause);
@@ -1030,12 +1063,31 @@
           if (c in M.SHOOTERS) { const sq = this.shooters.find((q) => q.x === x && q.y === y); this.drawShooter(px, py, M.SHOOTERS[c], wr, sq ? sq.warn : 0); }
         }
       }
+      if (this.boss?.relic) this.drawRelic(ox, oy);
       // itens
       const pulse = 0.5 + 0.5 * Math.sin(this.t * 6);
       for (let y = y0; y <= y1; y++) for (let x = 0; x < COLS; x++) {
         const c = this.grid.get(x, y);
         const px = ox + x * s, py = oy + y * s;
         if (c === T.DOT) { const addict = this.player.addict > 0; const d = Math.max(2, Math.round(s * (addict ? 0.22 : 0.14))); ctx.fillStyle = addict ? '#ffd23f' : this.worldAtRow(y).accent; ctx.fillRect(px + (s - d) / 2, py + (s - d) / 2, d, d); }
+        else if (c === T.ICE) {
+          ctx.fillStyle = '#428baa'; ctx.fillRect(px + s * 0.15, py + s * 0.15, s * 0.7, s * 0.7);
+          ctx.strokeStyle = '#bef6ff'; ctx.lineWidth = 2;
+          ctx.strokeRect(px + s * 0.18, py + s * 0.18, s * 0.64, s * 0.64);
+          ctx.beginPath(); ctx.moveTo(px + s * 0.57, py + s * 0.18);
+          ctx.lineTo(px + s * 0.42, py + s * 0.5); ctx.lineTo(px + s * 0.56, py + s * 0.55);
+          ctx.lineTo(px + s * 0.43, py + s * 0.82); ctx.stroke();
+        } else if (c === T.PORTAL_A || c === T.PORTAL_B) {
+          ctx.save(); ctx.translate(px + s / 2, py + s / 2);
+          ctx.rotate(this.t * (c === T.PORTAL_A ? 1.8 : -1.8));
+          ctx.strokeStyle = c === T.PORTAL_A ? '#ba88ff' : '#82f7e5';
+          ctx.lineWidth = Math.max(2, s * 0.08);
+          for (let arm = 0; arm < 3; arm++) {
+            ctx.rotate(Math.PI * 2 / 3); ctx.beginPath();
+            ctx.arc(0, 0, s * 0.35, 0, 1.65); ctx.lineTo(0, s * 0.16); ctx.stroke();
+          }
+          ctx.restore();
+        }
         else if (c === T.COIN) { if (this.isGuardianLevel && this.isGuardianLevel()) this.drawFlower(px, py, pulse); else this.drawCoin(px, py, pulse); }
         else if (c === T.SPIKE) this.drawSpike(px, py, x, y, 1, false);
         else if (c === T.TRAP) { const tr = this.traps.find((q) => q.x === x && q.y === y); const st = tr ? this.trapState(tr) : { ext: 0 }; this.drawSpike(px, py, x, y, st.ext, st.warn, true); }
@@ -1054,7 +1106,7 @@
         ctx.shadowBlur = 0;
       }
       // morcegos
-      for (const b of this.bats) this.drawBat(ox + b.x * s, oy + b.y * s, b, this.player.freeze > 0);
+      for (const b of this.bats) this.drawWorldAnimal(ox + b.x * s, oy + b.y * s, b, this.player.freeze > 0);
       if (this.boss) this.drawBoss(ox, oy);
       if (this.drawGuardian) this.drawGuardian(ox, oy);
       // rastro + jogador
@@ -1071,6 +1123,7 @@
         }
         ctx.restore();
       }
+      if (this.wave) this.drawColossalWave(ox, oy);
       if (!p.dead) this.drawPlayer(ox + p.x * s, oy + p.y * s);
       // "pop" dos pontos coletados: quadrado que se expande e some
       for (const pp of this.pops) {
@@ -1183,7 +1236,8 @@
     drawBat(cx, cy, b, frozen) {
       const ctx = this.ctx, s = this.tile;
       const flap = frozen ? 0.3 : Math.sin(b.phase) * 0.5 + 0.5;
-      const col = frozen ? '#9ad8ff' : '#b04cff';
+      if (b.element) this.drawAnimalEffect(cx, cy, b);
+      const col = b.element?.theme.color || (frozen ? '#9ad8ff' : '#b04cff');
       ctx.fillStyle = col; ctx.shadowColor = col; ctx.shadowBlur = 6;
       const bw = s * 0.26, bh = s * 0.3;
       ctx.fillRect(cx - bw / 2, cy - bh / 2, bw, bh); // corpo
@@ -1393,6 +1447,7 @@
         ctx.globalAlpha = 1;
       }
       if (this.drawItemsHud) this.drawItemsHud();
+      this.drawColossalButton();
       if (this.drawWbHud) this.drawWbHud();
     }
 
@@ -1440,8 +1495,8 @@
       const kids = this.kids();
       F.text(this.ctx, kids ? 'OPA!' : 'OPA, PERDEU!', cx, cy - u * 20, u * 2, kids ? '#ffd23f' : '#ff3b3b', 'center', { shadow: kids ? '#7a3a00' : '#400' });
       const causes = kids
-        ? { espinho: 'CUIDADO COM OS ESPINHOS', morcego: 'O MORCEGO TE PEGOU', flecha: 'A FLECHA ENCOSTOU EM VOCE', lava: 'A LAVA CHEGOU PERTO', agua: 'A AGUA SUBIU', barreira: 'A BARREIRA TE ALCANCOU', chefao: 'O CHEFAO TE PEGOU! PEGUE A LUZ AZUL PRIMEIRO' }
-        : { espinho: 'ESPINHOS!', morcego: 'UM MORCEGO TE PEGOU', flecha: 'A FLECHA TE PEGOU', lava: 'A LAVA TE ALCANCOU', agua: 'VOCE SE AFOGOU', barreira: 'A BARREIRA TE PEGOU', chefao: 'O CHEFAO TE PEGOU' };
+        ? { espinho: 'CUIDADO COM OS ESPINHOS', morcego: 'CUIDADO! ' + this.lastAnimalName, flecha: 'A FLECHA ENCOSTOU EM VOCE', lava: 'A LAVA CHEGOU PERTO', agua: 'A AGUA SUBIU', barreira: 'A BARREIRA TE ALCANCOU', chefao: 'O CHEFAO TE PEGOU! PEGUE A LUZ AZUL PRIMEIRO' }
+        : { espinho: 'ESPINHOS!', morcego: 'CONTATO: ' + this.lastAnimalName, flecha: 'A FLECHA TE PEGOU', lava: 'A LAVA TE ALCANCOU', agua: 'VOCE SE AFOGOU', barreira: 'A BARREIRA TE PEGOU', chefao: 'O CHEFAO TE PEGOU' };
       F.text(this.ctx, causes[this.deathCause] || '', cx, cy - u * 2, u, '#ffffff', 'center');
       if (kids) F.text(this.ctx, (this.deathMsg || '').toUpperCase().replace(/[.!]/g, ''), cx, cy + u * 6, Math.max(1, u - 1), '#8cf5ff', 'center');
       const w = Math.min(this.W * 0.86, 360), bh = u * 7 + 44;
@@ -1482,7 +1537,7 @@
       if (this.t - this.deadAt < 0.4) return;
       const u = this.ui, cx = this.W / 2, cy = this.H / 2;
       F.text(this.ctx, 'FIM DE JOGO', cx, cy - u * 36, u * 2, '#ff3b3b', 'center', { shadow: '#400' });
-      const causa = { espinho: 'ESPINHOS', morcego: 'MORCEGO', flecha: 'FLECHA', barreira: 'A BARREIRA TE PEGOU' }[this.deathCause] || '';
+      const causa = { espinho: 'ESPINHOS', morcego: this.lastAnimalName, flecha: 'FLECHA', barreira: 'A BARREIRA TE PEGOU' }[this.deathCause] || '';
       F.text(this.ctx, causa, cx, cy - u * 24, Math.max(1, u - 1), this.world.accent, 'center');
       F.text(this.ctx, 'ALTURA ' + Math.floor(this.height) + 'M', cx, cy - u * 14, u, '#ffffff', 'center');
       F.text(this.ctx, 'PONTOS ' + this.arcadeScore(), cx, cy - u * 4, u, '#ffffff', 'center');
@@ -1723,7 +1778,7 @@
       const txt = L.rows.join('');
       const spikes = (txt.match(/x/g) || []).length, bats = (txt.match(/[bv]/g) || []).length, shots = (txt.match(/[dulr]/g) || []).length, traps = (txt.match(/t/g) || []).length;
       const hz = [];
-      if (spikes) hz.push(spikes + ' ESPINHOS'); if (traps) hz.push(traps + ' ESPINHOS MOVEIS'); if (bats) hz.push(bats + ' MORCEGOS'); if (shots) hz.push(shots + ' FLECHAS');
+      if (spikes) hz.push(spikes + ' ESPINHOS'); if (traps) hz.push(traps + ' ESPINHOS MOVEIS'); if (bats) hz.push(bats + ' ANIMAIS'); if (shots) hz.push(shots + ' FLECHAS');
       if (L.fluid) hz.push(L.fluid.type === 'lava' ? 'LAVA SOBE' : 'AGUA SOBE');
       if (L.boss) hz.push('AGITACAO ' + L.boss.hp);
       F.text(ctx, hz.length ? hz.slice(0, 2).join('  ') : 'SEM PERIGOS', tx, y, small, '#ffb0b0', 'left'); y += lineH * 0.8;
