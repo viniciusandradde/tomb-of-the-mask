@@ -3,6 +3,8 @@
   'use strict';
   const canvas = document.getElementById('game');
   const game = new window.Game(canvas);
+  game.initNarration();
+  document.addEventListener('visibilitychange', () => { if (document.hidden) game.stopNarration(); });
   if (game.wbLoad) game.wbLoad();
   window.game = game; // útil para depuração e testes
 

@@ -385,16 +385,7 @@
     pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
     // Voz em português (Web Speech API, usa as vozes do próprio aparelho)
     speak(text) {
-      if (!this.kids() || !this.save.voice || !root.speechSynthesis) return;
-      try {
-        root.speechSynthesis.cancel();
-        const u = new SpeechSynthesisUtterance(text);
-        u.lang = 'pt-BR'; u.rate = 0.95; u.pitch = 1.15;
-        const voices = root.speechSynthesis.getVoices();
-        const v = voices.find((vv) => /pt[-_]BR/i.test(vv.lang)) || voices.find((vv) => /^pt/i.test(vv.lang));
-        if (v) u.voice = v;
-        root.speechSynthesis.speak(u);
-      } catch (e) { /* sem voz disponível */ }
+      if (this.kids()) this.narrate(text);
     }
     viewRows() { return this.H / this.tile; }
 
@@ -1794,7 +1785,7 @@
       const top = 16 + u * 18, step = Math.min(u * 7 + 26, (this.H - 16 - u * 18 - u * 7 - 100) / 9);
       const opts = [
         ['MODO LUDICO', 'kids', null],
-        ['VOZ (PT-BR)', 'voice', () => { if (this.save.voice) this.speak('Oi! Vamos jogar?'); }],
+        [this.voiceName ? 'VOZ (' + this.voiceName.toUpperCase() + ')' : 'VOZ (PT-BR)', 'voice', () => { if (this.save.voice) this.narrate('Olá! Vamos explorar a tumba?'); else this.stopNarration(); }],
         ['SETA DE DICA', 'hints', null],
         ['♪ MUSICA', 'music', () => this.audio.setMusic(this.save.music)],
         ['SONS', 'sfx', () => this.audio.setSfx(this.save.sfx)],

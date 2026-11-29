@@ -90,7 +90,7 @@
     } else {
       this.drawBigMask(heroX, 114 - Math.abs(Math.sin(t * 4)) * (second ? 0 : 2), 20);
       if (this.boss && !second) this.drawBossSprite(ctx, 218, 104, 15, this.boss.look, 2, {
-        t, color: world.color, lookX: -1, stunned: false,
+        t, rank: this.boss.rank, color: world.color, lookX: -1, stunned: false,
       });
     }
     const rise = Math.min(1, shotTime / 0.8);

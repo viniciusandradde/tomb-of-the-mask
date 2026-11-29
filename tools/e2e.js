@@ -22,6 +22,54 @@ const { spawn } = require('child_process');
   await page.reload();
   await page.waitForFunction(() => window.game);
   assert.equal(await page.locator('#news').isVisible(), false);
+  // Catálogos reais variam entre navegadores. Simula carregamento tardio e falha da voz online.
+  const speech = await browser.newPage();
+  await speech.addInitScript(() => {
+    const synth = new EventTarget();
+    const catalog = [];
+    const lines = [];
+    Object.assign(synth, { getVoices: () => catalog, cancel() {}, speak: line => lines.push(line) });
+    Object.defineProperty(window, 'speechSynthesis', { value: synth });
+    Object.defineProperty(window, 'SpeechSynthesisUtterance', { value: class { constructor(text) { this.text = text; } } });
+    window.speechFixture = { catalog, lines };
+  });
+  await speech.goto('http://localhost:8123/');
+  const spoken = await speech.evaluate(async () => {
+    const { catalog, lines } = speechFixture;
+    const voice = (name, localService) => ({ name, lang: 'pt-BR', voiceURI: name, localService });
+    game.speak('Olá');
+    catalog.push(voice('Microsoft Antonio Online', false), voice('Microsoft Maria', true),
+      voice('Microsoft Thalita Online', false), voice('Microsoft Francisca Online', false));
+    speechSynthesis.dispatchEvent(new Event('voiceschanged'));
+    const primary = lines.at(-1);
+    primary.onerror({ error: 'network' });
+    const retry = lines.at(-1);
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
+    game.save.kids = false;
+    game.wbSay('Hora da pausa');
+    await new Promise(resolve => setTimeout(resolve, 400));
+    const offline = lines.at(-1);
+    const before = lines.length;
+    game.wbSay('Pausa cancelada');
+    game.save.voice = false; game.stopNarration();
+    await new Promise(resolve => setTimeout(resolve, 400));
+    return [primary.voice.name, primary.pitch, retry.voice.name, offline.voice.name, offline.text, before === lines.length];
+  });
+  assert.deepEqual(spoken, ['Microsoft Francisca Online', 1, 'Microsoft Maria', 'Microsoft Maria', 'Hora da pausa', true]);
+  await speech.close();
+  const silhouettes = await page.evaluate(() => {
+    const stage = document.createElement('canvas'); stage.width = 160; stage.height = 160;
+    const ctx = stage.getContext('2d'), images = new Set();
+    for (const level of LEVELS.filter(l => l.boss)) {
+      const def = level.boss, look = def.supreme ? 'supreme' : def.master ? 'master' : BossLooks[level.world];
+      const pose = { t: 1, rank: def.mlevel || def.tier };
+      ctx.clearRect(0, 0, 160, 160);
+      game.drawBossSprite(ctx, 80, 80, 22, look, 3, pose);
+      images.add(stage.toDataURL());
+    }
+    return images.size;
+  });
+  assert.equal(silhouettes, 37);
   await page.waitForTimeout(500);
   await page.screenshot({ path: path.join(out, '1-titulo.png') });
   await page.evaluate(() => game.goto('worlds'));

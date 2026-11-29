@@ -56,6 +56,13 @@
     ctx.save(); ctx.translate(cx, cy); ctx.rotate(this.t * 0.6);
     ctx.shadowColor = '#ff8c1a'; ctx.shadowBlur = 10 + pulse * 6;
     for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; ctx.fillStyle = i % 2 ? '#ff8c1a' : '#ffb21a'; ctx.fillRect(Math.cos(a) * r * 0.55 - r * 0.28, Math.sin(a) * r * 0.55 - r * 0.28, r * 0.56, r * 0.56); }
+    ctx.fillStyle = '#8ca5b6'; ctx.beginPath(); ctx.moveTo(len, -k * 0.05);
+    ctx.lineTo(len + k * 0.21, 0); ctx.lineTo(len, k * 0.05); ctx.fill();
+    for (let i = 0; i < 3; i++) {
+      const offset = len * (0.24 + 0.22 * i);
+      ctx.fillStyle = locked ? '#ba844a' : '#5bafa8';
+      ctx.fillRect(offset, -k * 0.015, k * 0.06, k * 0.03);
+    }
     ctx.shadowBlur = 0; ctx.fillStyle = '#ffe066'; ctx.fillRect(-r * 0.3, -r * 0.3, r * 0.6, r * 0.6);
     ctx.fillStyle = '#c4500a'; ctx.fillRect(-r * 0.1, -r * 0.1, r * 0.2, r * 0.2);
     ctx.restore();
@@ -77,6 +84,18 @@
     ctx.fillStyle = '#b9c3cf'; ctx.fillRect(-k * 0.28, -k * 0.02, k * 0.56, k * 0.42);
     ctx.fillStyle = '#7d8896'; ctx.fillRect(-k * 0.28, k * 0.18, k * 0.56, k * 0.06);
     ctx.fillStyle = '#ff8c1a'; ctx.fillRect(-k * 0.05, k * 0.03, k * 0.1, k * 0.1); // broche de flor
+    // Ombreiras em camadas e as cinco flores bordadas na capa.
+    for (const side of [-1, 1]) {
+      ctx.save(); ctx.scale(side, 1);
+      ctx.fillStyle = '#37435a'; ctx.fillRect(k * 0.18, -k * 0.07, k * 0.24, k * 0.18);
+      ctx.fillStyle = '#e8d8ad'; ctx.fillRect(k * 0.2, -k * 0.1, k * 0.19, k * 0.09);
+      ctx.fillStyle = '#f9edd1'; ctx.fillRect(k * 0.23, -k * 0.12, k * 0.12, k * 0.04);
+      ctx.restore();
+    }
+    for (let i = 0; i < 5; i++) {
+      ctx.fillStyle = i < this.levelCoins ? '#ffce62' : '#74b0a0';
+      ctx.fillRect(k * (-0.32 + i * 0.15), k * (0.38 + 0.035 * Math.sin(this.t * 2 + i)), k * 0.06, k * 0.055);
+    }
     // caveira
     ctx.fillStyle = '#f2ecdf'; ctx.fillRect(-k * 0.25, -k * 0.5, k * 0.5, k * 0.45);
     ctx.fillStyle = '#2a1030'; ctx.fillRect(-k * 0.17, -k * 0.38, k * 0.12, k * 0.12); ctx.fillRect(k * 0.05, -k * 0.38, k * 0.12, k * 0.12);
@@ -96,9 +115,23 @@
     ctx.shadowColor = locked ? '#ff8c1a' : '#ffffff'; ctx.shadowBlur = 12;
     ctx.fillStyle = '#e8eef5'; ctx.fillRect(k * 0.1, -k * 0.05, len, k * 0.1);
     ctx.fillStyle = '#ffffff'; ctx.fillRect(k * 0.1, -k * 0.05, len, k * 0.03);
+    ctx.fillStyle = '#8ca5b6'; ctx.beginPath(); ctx.moveTo(len, -k * 0.05);
+    ctx.lineTo(len + k * 0.21, 0); ctx.lineTo(len, k * 0.05); ctx.fill();
+    for (let i = 0; i < 3; i++) {
+      const offset = len * (0.24 + 0.22 * i);
+      ctx.fillStyle = locked ? '#ba844a' : '#5bafa8';
+      ctx.fillRect(offset, -k * 0.015, k * 0.06, k * 0.03);
+    }
     ctx.shadowBlur = 0; ctx.fillStyle = '#c99a2e'; ctx.fillRect(k * 0.06, -k * 0.16, k * 0.07, k * 0.32);
     ctx.fillStyle = '#6a3a14'; ctx.fillRect(-k * 0.08, -k * 0.04, k * 0.14, k * 0.08);
+    ctx.fillStyle = '#56657b'; ctx.fillRect(-k * 0.07, -k * 0.07, k * 0.1, k * 0.15);
+    ctx.fillStyle = '#d9dce0'; ctx.fillRect(-k * 0.075, -k * 0.065, k * 0.07, k * 0.09);
     ctx.restore();
+    if (!locked) for (let i = 0; i < 7; i++) {
+      const fall = (this.t * 0.48 + i / 7) % 1;
+      ctx.fillStyle = i % 2 ? '#ff914e' : '#ffe088';
+      ctx.fillRect(gx + Math.sin(i * 4 + fall * 4) * k * 0.53, gy - k * 0.8 + fall * k, k * 0.05, k * 0.035);
+    }
   };
 
   // contador de flores (espaço da tela)

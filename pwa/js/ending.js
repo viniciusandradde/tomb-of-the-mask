@@ -72,6 +72,7 @@
   G.startEnding = function () {
     this.storyChapter = this.level.boss?.supreme ? null : root.STORY_CHAPTERS[this.level.n - 1];
     this.state = 'ending'; this.buttons = [];
+    this.storySpoken = null;
     this.endingTime = 0;
     this.endingSince = document.hidden ? null : performance.now();
     this.audio.stopMusic();
@@ -90,6 +91,7 @@
     else this.syncEndingAudio();
   };
   G.finishEnding = function () {
+    this.stopNarration();
     this.goto('win');
     this.winAt = this.t;
     if (this.wbMaybeWarn) this.wbMaybeWarn();
@@ -146,6 +148,10 @@
     const scene = chapter
       ? { title: chapter.title, lines: [chapter.shots[t < chapterCut ? 0 : 1].line] }
       : scenes.slice().reverse().find(s => t >= s.at) || scenes[0];
+    if (!document.hidden && scene.lines[0] !== this.storySpoken) {
+      this.storySpoken = scene.lines[0];
+      this.speak(scene.lines.join(' '));
+    }
     const portrait = H > W;
     const scale = Math.min(W / (portrait ? 210 : 320), H * 0.5 / 165);
     const focus = portrait && !chapter ? 125 + 85 * clamp((t - 2) / 12) : 160;
