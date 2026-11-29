@@ -6,6 +6,23 @@
   if (game.wbLoad) game.wbLoad();
   window.game = game; // útil para depuração e testes
 
+  // A edição só muda quando há novidades para apresentar ao jogador.
+  const news = document.getElementById('news');
+  if (news && game.state === 'title') {
+    const edition = Number(news.dataset.release);
+    let seen = 0;
+    try { seen = Number(localStorage.getItem('tumba-novidades')); } catch (e) { /* sessão sem armazenamento */ }
+    if (!(seen >= edition)) {
+      news.addEventListener('keydown', event => event.stopPropagation());
+      const markSeen = () => {
+        try { localStorage.setItem('tumba-novidades', String(edition)); } catch (e) { /* sessão sem armazenamento */ }
+      };
+      news.addEventListener('submit', markSeen);
+      news.addEventListener('cancel', markSeen);
+      news.showModal();
+    }
+  }
+
   // Service worker para funcionar offline
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     window.addEventListener('load', () => {

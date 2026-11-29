@@ -91,6 +91,8 @@
       const ch = L.rows[y][i]; let col = null, pad = 0;
       if (ch === T.WALL || ch in M.SHOOTERS) col = wd.color;
       else if (ch === T.DOT) { col = rgba(wd.accent, 0.8); pad = Math.max(0, cell / 2 - 1); }
+      else if (ch === T.ICE) col = '#aef5ff';
+      else if (ch === T.PORTAL_A || ch === T.PORTAL_B) col = '#ba88ff';
       else if (ch === T.COIN) col = '#ffd23f';
       else if (ch === T.SPIKE || ch === T.TRAP) col = ch === T.TRAP ? '#ffb0b0' : '#ffffff';
       else if (ch === T.SPAWN) col = '#ffd23f';

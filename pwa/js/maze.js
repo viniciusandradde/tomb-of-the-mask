@@ -15,6 +15,7 @@
   const T = {
     WALL: '#', EMPTY: ' ', DOT: '.', COIN: '*', SPIKE: 'x', SPAWN: 'S', EXIT: 'E',
     BAT_H: 'b', BAT_V: 'v', SHIELD: 'm', FREEZE: 'f', MAGNET: 'g', ADDICT: 'c', BOOST: 's', TRAP: 't',
+    ICE: 'I', PORTAL_A: 'A', PORTAL_B: 'B',
     SHOOT_D: 'd', SHOOT_U: 'u', SHOOT_L: 'l', SHOOT_R: 'r',
   };
   const SHOOTERS = { d: [0, 1], u: [0, -1], l: [-1, 0], r: [1, 0] };
@@ -55,15 +56,26 @@
 
   // Desliza a partir de (x,y) na direção (dx,dy). Retorna onde para,
   // as células atravessadas, e se morreu/saiu.
+  function portalExit(rows, tile) {
+    return find(rows, tile === T.PORTAL_A ? T.PORTAL_B : T.PORTAL_A);
+  }
+
   function slide(rows, x, y, dx, dy) {
     const path = [];
-    let cx = x, cy = y;
+    let cx = x, cy = y, crossedPortal = false;
     for (;;) {
       const nx = cx + dx, ny = cy + dy;
       const c = cellAt(rows, nx, ny);
       if (isSolid(c)) break;
       if (isDeadly(c)) return { x: nx, y: ny, path, dead: true, exit: false };
       cx = nx; cy = ny; path.push([cx, cy]);
+      if (c === T.PORTAL_A || c === T.PORTAL_B) {
+        const dest = portalExit(rows, c);
+        if (!dest || crossedPortal) return { x: cx, y: cy, path, dead: true, exit: false };
+        crossedPortal = true;
+        [cx, cy] = dest;
+        path.push(dest);
+      }
       if (c === T.EXIT) return { x: cx, y: cy, path, dead: false, exit: true };
     }
     return { x: cx, y: cy, path, dead: false, exit: false };
@@ -138,6 +150,15 @@
 
   // Verifica se todos os coletáveis são alcançáveis e a saída também.
   function validate(rows) {
+    const cells = rows.join('');
+    if (cells.includes(T.PORTAL_A) || cells.includes(T.PORTAL_B)) {
+      const a = find(rows, T.PORTAL_A), b = find(rows, T.PORTAL_B);
+      if (!a || !b || a[0] === b[0] || a[1] === b[1] ||
+          cells.indexOf(T.PORTAL_A) !== cells.lastIndexOf(T.PORTAL_A) ||
+          cells.indexOf(T.PORTAL_B) !== cells.lastIndexOf(T.PORTAL_B)) {
+        return { ok: false, reason: 'par de portais inválido' };
+      }
+    }
     const res = solve(rows);
     if (!res.solvable) return { ok: false, reason: 'saída inalcançável', ...res };
     if (!res.fair) return { ok: false, reason: 'parada sem volta (armadilha)', ...res };
@@ -145,7 +166,7 @@
     for (let y = 0; y < rows.length; y++) {
       for (let x = 0; x < rows[y].length; x++) {
         const c = rows[y][x];
-        if ((c === T.DOT || c === T.COIN || c === T.SHIELD || c === T.FREEZE || c === T.MAGNET || c === T.ADDICT || c === T.BOOST) && !res.passable.has(key(x, y))) {
+        if ((c === T.DOT || c === T.ICE || c === T.PORTAL_A || c === T.PORTAL_B || c === T.COIN || c === T.SHIELD || c === T.FREEZE || c === T.MAGNET || c === T.ADDICT || c === T.BOOST) && !res.passable.has(key(x, y))) {
           unreachable.push([x, y, c]);
         }
       }
@@ -610,5 +631,5 @@
     return true;
   }
 
-  return { T, SHOOTERS, DIRS, isSolid, isDeadly, rng, slide, solve, validate, mandatoryStops, generate, generateChunk, generateArena, arenaConnected, shooterRays, lavaFeasible, guardianFair, find, key, toGrid, toRows };
+  return { T, SHOOTERS, DIRS, isSolid, isDeadly, rng, portalExit, slide, solve, validate, mandatoryStops, generate, generateChunk, generateArena, arenaConnected, shooterRays, lavaFeasible, guardianFair, find, key, toGrid, toRows };
 });

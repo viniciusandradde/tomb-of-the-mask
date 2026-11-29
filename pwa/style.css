@@ -6,3 +6,9 @@ canvas { display: block; position: absolute; inset: 0; image-rendering: pixelate
 #install button { background: #ffd23f; color: #1a1200; border: 0; padding: 10px 16px; font: bold 14px/1 "Courier New", monospace; letter-spacing: 1px; text-transform: uppercase; box-shadow: 0 0 16px #ffd23f88; cursor: pointer; }
 #install #install-close { background: #222; color: #fff; padding: 10px 12px; }
 .noscript { color: #fff; text-align: center; padding: 40px; }
+#news { box-sizing: border-box; width: min(90vw, 430px); max-height: 88dvh; overflow: auto; touch-action: pan-y; color: #f5efff; background: #181123; border: 2px solid #a87ada; padding: clamp(18px, 5vw, 30px); font: 16px/1.45 system-ui, sans-serif; }
+#news::backdrop { background: rgb(6 3 14 / 85%); }
+#news h1 { color: #ffdc83; margin: 0 0 16px; font: bold 23px/1.2 "Courier New", monospace; }
+#news strong { color: #bdecff; }
+#news button { width: 100%; min-height: 44px; background: #ffd66d; color: #231c0e; border: 0; font: bold 16px "Courier New", monospace; cursor: pointer; }
+#news button:focus-visible { outline: 2px solid white; outline-offset: 3px; }

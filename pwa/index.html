@@ -17,6 +17,14 @@
 </head>
 <body>
   <canvas id="game" aria-label="Tumba da Máscara" role="img"></canvas>
+  <dialog id="news" data-release="23" aria-labelledby="news-title">
+    <h1 id="news-title">Novidades na tumba</h1>
+    <p><strong>Relíquias dos chefões.</strong> Procure símbolos gravados nas paredes. Deslize contra a gota na Catacumba para liberar o escudo de água.</p>
+    <p><strong>Escudos elementais.</strong> Água empurra, gelo congela e raio espalha faíscas entre os animais próximos.</p>
+    <p><strong>Gelo e portais.</strong> Quebre caixas de gelo a partir da fase 8. Na fase 25, entre na espiral para sair do outro lado na mesma direção.</p>
+    <p><strong>Poder colossal.</strong> Cada mundo tem seu animal. O botão à direita carrega em 20 segundos. Toque para soltar uma onda de energia.</p>
+    <form method="dialog"><button autofocus>Entendi</button></form>
+  </dialog>
   <div id="install" hidden>
     <button id="install-btn" type="button">Instalar o jogo</button>
     <button id="install-close" type="button" aria-label="Fechar">×</button>
@@ -32,6 +40,8 @@
   <script src="js/map.js"></script>
   <script src="js/items.js"></script>
   <script src="js/shields.js"></script>
+  <script src="js/animals.js"></script>
+  <script src="js/colossal.js"></script>
   <script src="js/ending.js"></script>
   <script src="js/wellbeing.js"></script>
   <script src="js/app.js"></script>

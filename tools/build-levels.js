@@ -159,6 +159,28 @@ for (let w = 0; w < WORLDS.length; w++) {
   }
 }
 
+// Posições de cenário nas fases desenhadas para apresentar gelo e portais.
+const elements = new Map([
+  [8, [[7,9,"I"],[2,9,"I"],[7,13,"I"],[7,4,"I"],[3,2,"I"]]],
+  [16, [[3,10,"I"],[1,1,"I"],[2,11,"I"],[10,10,"I"],[8,19,"I"]]],
+  [25, [[9,10,"A"],[3,15,"B"]]],
+  [32, [[3,6,"I"],[10,23,"I"],[8,4,"I"],[3,11,"I"],[8,23,"I"]]],
+  [38, [[8,8,"A"],[7,14,"B"]]],
+  [62, [[6,5,"A"],[9,14,"B"]]],
+  [70, [[2,18,"I"],[7,28,"I"],[10,26,"I"],[9,22,"I"],[6,21,"I"]]],
+]);
+for (const [n, entries] of elements) {
+  const level = levels[n - 1], grid = Maze.toGrid(level.rows);
+  for (const [x, y, tile] of entries) {
+    if (grid[y][x] !== Maze.T.DOT) throw new Error('Revise os elementos da fase ' + n);
+    grid[y][x] = tile;
+  }
+  level.rows = Maze.toRows(grid);
+  const result = Maze.validate(level.rows);
+  if (!result.ok) throw new Error('Elementos da fase ' + n + ': ' + result.reason);
+  level.par = result.moves;
+}
+
 const out = `// ARQUIVO GERADO por tools/build-levels.js — não edite à mão.\n` +
   `// ${levels.length} fases em ${WORLDS.length} mundos. Todas validadas pelo solver (saída e coletáveis alcançáveis).\n` +
   `(function (root) {\n  root.WORLDS = ${JSON.stringify(WORLDS, null, 1)};\n  root.LEVELS = ${JSON.stringify(levels)};\n})(typeof self !== 'undefined' ? self : this);\n`;

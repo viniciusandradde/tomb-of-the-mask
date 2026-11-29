@@ -152,6 +152,20 @@
     powerup() {
       for (let i = 0; i < 6; i++) this.tone({ type: 'square', freq: NOTE(72 + i * 3), dur: 0.08, vol: 0.14, at: i * 0.05 });
     }
+    colossal() {
+      this.tone({ type: 'sine', freq: 180, to: 48, dur: 0.55, vol: 0.3 });
+      for (const [i, note] of [55, 62, 67, 74, 79].entries()) {
+        this.tone({ type: 'triangle', freq: NOTE(note), dur: 0.36, vol: 0.14, at: i * 0.065 });
+      }
+    }
+    crackIce() {
+      this.noise({ dur: 0.09, vol: 0.18, hp: 2400 });
+      this.tone({ type: 'triangle', freq: 1200, to: 580, dur: 0.12, vol: 0.12 });
+    }
+    portal() {
+      this.tone({ type: 'sine', freq: 280, to: 760, dur: 0.12, vol: 0.16 });
+      this.tone({ type: 'triangle', freq: 760, to: 420, dur: 0.18, vol: 0.12, at: 0.1 });
+    }
     shieldHit() { this.tone({ type: 'sawtooth', freq: 600, to: 150, dur: 0.25, vol: 0.25 }); this.noise({ dur: 0.2, vol: 0.2, hp: 200 }); }
     shoot() { this.tone({ type: 'square', freq: 900, to: 300, dur: 0.12, vol: 0.12 }); }
     death() {

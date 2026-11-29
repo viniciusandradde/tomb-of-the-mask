@@ -62,6 +62,27 @@ Efeito CRT, Tremer tela, Pausa saudável (pais), Apagar progresso.
 
 ### Escudos elementais e resgate da princesa
 
-Em **Loja → Escudos**, toque num elemento para equipá-lo. Os oito temas são gratuitos. Água tem ondas, fogo tem chamas, choque solta faíscas, raio carrega relâmpagos e trovão emite anéis. Gelo, folha e cristal completam a coleção. A escolha vale para o escudo da mochila, o encontrado no labirinto e o escudo inicial da máscara Mestre. Cada carga protege de um impacto. Ative uma carga da mochila com dois toques ou com a tecla E.
+Você começa com o escudo comum. Em cada um dos oito primeiros mundos, as arenas dos chefões escondem a mesma relíquia em paredes diferentes. Siga o brilho e deslize contra o símbolo. A descoberta equipa o elemento e fica salva mesmo se você repetir a fase. Se já tinha escolhido um tema na versão anterior, ele continua disponível. Em **Loja → Escudos**, toque em um tema descoberto para equipá-lo ou em um tema bloqueado para saber em que mundo procurar.
+
+| Mundo | Relíquia | Efeito ao tocar num animal |
+|---|---|---|
+| Catacumba | Água | Uma onda empurra o animal. |
+| Cripta Azul | Gelo | Congela o animal por um instante. |
+| Selva Perdida | Folha | Cipós deixam o animal mais lento. |
+| Vulcão | Fogo | O animal foge envolto em brasas. |
+| Abismo | Trovão | A onda sonora afasta também animais próximos. |
+| Templo Dourado | Raio | A descarga paralisa também animais próximos. |
+| Sombras | Cristal | Um prisma imobiliza os animais bem perto do contato. |
+| Núcleo | Choque | Faíscas deixam o animal paralisado. |
+
+Os efeitos valem para os animais de cada mundo e para o contato direto com o Kraken. A carga absorve um impacto. Para ativar uma carga da mochila, dê dois toques na tela ou pressione E.
+
+As caixas de gelo aparecem nas fases 8, 16, 32 e 70. Elas seguram flechas e animais até você quebrá-las com um deslize e receber os pontos. Nas fases 25, 38 e 62, as espirais formam pares. Ao entrar em uma, você sai pela outra e segue na mesma direção.
 
 Ao atravessar a saída do Nível Supremo, você encontra a princesa. O escudo escolhido ajuda a abrir o cristal que a aprisiona. A aventura já estará salva quando a cena começar. Use **Pular cena** ou Enter para ir direto à pontuação. A trilha segue a opção **Música** e acompanha o jogo offline.
+
+### Fauna e poder colossal
+
+A Catacumba tem morcegos, a Cripta Azul tem mariposas, a Selva Perdida tem jaguatiricas e o Vulcão tem salamandras. No Abismo nadam arraias, no Templo Dourado andam escaravelhos e nas Sombras voam corujas. No Núcleo há escorpiões, e na Tumba do Mestre aparecem raposas lunares.
+
+O botão **Colossal** fica no canto inferior direito. A carga leva 20 segundos de partida e acompanha você entre fases na mesma sessão. Na pausa e nos menus, o contador para. Quando aparecer **Ativar**, toque no botão ou pressione **Q**. A onda elimina flechas e paralisa animais em até seis casas por três segundos. A máscara fica protegida de impactos comuns por dois segundos.

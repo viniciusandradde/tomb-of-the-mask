@@ -11,11 +11,17 @@ const { spawn } = require('child_process');
   fs.mkdirSync(out, { recursive: true });
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+  const assert = require('node:assert/strict');
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   await page.goto('http://localhost:8123/');
   await page.waitForFunction(() => window.game && window.LEVELS);
+  await page.getByRole('button', { name: 'Entendi' }).click();
+  await page.locator('#news').waitFor({ state: 'hidden' });
+  await page.reload();
+  await page.waitForFunction(() => window.game);
+  assert.equal(await page.locator('#news').isVisible(), false);
   await page.waitForTimeout(500);
   await page.screenshot({ path: path.join(out, '1-titulo.png') });
   await page.evaluate(() => game.goto('worlds'));
@@ -331,7 +337,6 @@ const { spawn } = require('child_process');
   const manifest = await page.evaluate(async () => (await fetch('manifest.webmanifest')).ok);
   console.log('service worker registrado:', sw, '| manifest ok:', manifest);
   // Os temas usam a mesma carga. A escolha sobrevive ao recarregamento.
-  const assert = require('node:assert/strict');
   await page.evaluate(() => { game.goto('shop'); });
   const tapButton = async (id) => {
     await page.waitForFunction(id => game.buttons.some(b => b.id === id), id);
@@ -341,6 +346,30 @@ const { spawn } = require('child_process');
     await page.mouse.click(x, y);
   };
   await tapButton('tabshields');
+  await tapButton('shield-agua');
+  assert.equal(await page.evaluate(() => game.shieldTheme().id), 'comum');
+  const relics = await page.evaluate(() => {
+    const collected = [];
+    for (let w = 0; w < 8; w++) {
+      const index = LEVELS.findIndex(level => level.world === w && level.boss);
+      game.startLevel(index); game.skipBossIntro();
+      const relic = game.boss.relic;
+      const rows = game.level.rows.map(row => row.replace('E', '#'));
+      const stops = Maze.solve(rows).stops;
+      const direction = Maze.DIRS.find(([dx, dy]) => stops.has(Maze.key(relic.x - dx, relic.y - dy)));
+      if (!direction) throw Error('Relíquia fora de alcance na fase ' + game.level.n);
+      const [dx, dy] = direction, p = game.player;
+      p.cx = relic.x - dx; p.cy = relic.y - dy; p.x = p.cx + 0.5; p.y = p.cy + 0.5;
+      game.beginMove(direction);
+      if (game.boss.relic || !game.save.relics.includes(relic.theme.id)) throw Error('Falha ao coletar a relíquia');
+      game.startLevel(index);
+      if (game.boss.relic) throw Error('Relíquia duplicada');
+      collected.push(game.shieldTheme().id);
+    }
+    game.goto('shop');
+    return collected;
+  });
+  assert.equal(new Set(relics).size, 8);
   for (const id of ['agua', 'fogo', 'choque', 'raio', 'trovao', 'gelo', 'folha', 'cristal']) {
     await tapButton('shield-' + id);
     assert.equal(await page.evaluate(() => game.shieldTheme().id), id);
@@ -356,6 +385,95 @@ const { spawn } = require('child_process');
     game.hit('espinho');
     return [game.player.shield, game.save.inv.shield, game.state, game.player.invul > 0];
   }), [0, 1, 'play', true]);
+
+  const mechanics = await page.evaluate(() => {
+    // Percorre no motor do jogo as mesmas rotas calculadas pelo solver.
+    const results = [];
+    for (const n of [8, 25, 38, 62]) {
+      game.startLevel(n - 1);
+      const rows = game.level.rows, p = game.player;
+      const key = Maze.key, start = key(p.cx, p.cy);
+      const route = new Map([[start, []]]), queue = [[p.cx, p.cy]];
+      let solution;
+      while (queue.length && !solution) {
+        const [x, y] = queue.shift();
+        for (const d of Maze.DIRS) {
+          const sl = Maze.slide(rows, x, y, ...d), dest = key(sl.x, sl.y);
+          if (sl.dead || !sl.path.length || route.has(dest)) continue;
+          const steps = [...route.get(key(x, y)), { d, dest }];
+          route.set(dest, steps);
+          if (sl.exit) { solution = steps; break; }
+          queue.push([sl.x, sl.y]);
+        }
+      }
+      const before = rows.join('').split('I').length - 1;
+      let portals = 0;
+      const sound = game.audio.portal;
+      game.audio.portal = function () { portals++; sound.call(this); };
+      p.invul = 100;
+      for (const { d, dest } of solution) {
+        game.beginMove(d);
+        for (let tick = 0; p.moving && game.state === 'play' && tick < 500; tick++) game.update(1 / 60);
+        if (key(p.cx, p.cy) !== dest) throw Error('Parada divergente na fase ' + n);
+      }
+      game.audio.portal = sound;
+      const remaining = [...game.grid.rows.values()].flat().filter(c => c === 'I').length;
+      results.push(game.state === 'win' && (n === 8 ? remaining < before : portals > 0));
+    }
+    return results;
+  });
+  assert.deepEqual(mechanics, [true, true, true, true]);
+
+  const reactions = await page.evaluate(() => {
+    game.startLevel(0);
+    return game.save.relics.map(id => {
+      game.save.shieldTheme = id;
+      const p = game.player;
+      const bat = { x: p.x + 0.1, y: p.y, dx: -1, dy: 0, phase: 0 };
+      const neighbor = { ...bat, x: bat.x + 1 };
+      game.bats = [bat, neighbor]; game.started = true; p.shield = 1; p.invul = 0;
+      game.update(0.001);
+      if (p.shield || p.dead || bat.element?.theme.id !== id) throw Error('Contato: ' + id);
+      const result = [id, bat.element.speed, !!neighbor.element];
+      game.animalSpeed(bat, 4);
+      if (bat.element) throw Error('Efeito permanente: ' + id);
+      return result;
+    });
+  });
+  assert.deepEqual(Object.fromEntries(reactions.map(([id, speed, spreads]) => [id, [speed, spreads]])), {
+    agua: [2.2, false], fogo: [1.45, false], choque: [0, false], raio: [0, true],
+    trovao: [1.6, true], gelo: [0, false], folha: [0.28, false], cristal: [0, true],
+  });
+
+  const fauna = await page.evaluate(() => WORLDS.map((world, i) => {
+    game.startLevel(LEVELS.findIndex(level => level.world === i));
+    return game.animalSpecies(game.player.cy).name;
+  }));
+  assert.equal(new Set(fauna).size, 9);
+  await page.evaluate(() => {
+    game.startLevel(0); game.colossalCharge = 0;
+    game.useColossal();
+    if (game.wave) throw Error('Ativou antes da carga');
+    game.updateColossal(12); game.togglePause();
+  });
+  await page.waitForTimeout(180);
+  assert.equal(await page.evaluate(() => game.colossalCharge), 12);
+  await page.evaluate(() => {
+    game.togglePause();
+    game.startLevel(0);
+    if (game.colossalCharge !== 12) throw Error('Perdeu carga na troca de fase');
+    game.updateColossal(8);
+    const p = game.player;
+    game.bats = [{ x: p.x, y: p.y - 1, dx: 1, dy: 0, phase: 0 }];
+    game.shots = [{ x: p.x, y: p.y, dx: 0, dy: 0, life: 8 }];
+  });
+  await tapButton('colossal');
+  assert.deepEqual(await page.evaluate(() => [!!game.wave, game.colossalCharge < 1,
+    game.shots.length, game.bats[0].element?.speed, game.player.invul > 0]), [true, true, 0, 0, true]);
+  await page.screenshot({ path: path.join(out, 'onda-colossal.png') });
+  await page.evaluate(() => { game.updateColossal(20); });
+  await page.keyboard.press('q');
+  assert.equal(await page.evaluate(() => !!game.wave && game.colossalCharge < 1), true);
 
   // O epílogo, incluindo a faixa decodificada, precisa funcionar a partir do cache.
   await page.context().setOffline(true);
